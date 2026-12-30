@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react';
+import { toLandscapeDragDelta } from './OrientationGuard';
 import {
   Bus,
   Check,
@@ -104,8 +105,10 @@ export const GarageModal: React.FC<GarageModalProps> = ({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!draggingRef.current.active) return;
-    const dx = e.clientX - draggingRef.current.x;
-    const dy = e.clientY - draggingRef.current.y;
+    const [dx, dy] = toLandscapeDragDelta(
+      e.clientX - draggingRef.current.x,
+      e.clientY - draggingRef.current.y,
+    );
     draggingRef.current.x = e.clientX;
     draggingRef.current.y = e.clientY;
     onOrbit(-dx * 0.0085, dy * 0.0055);

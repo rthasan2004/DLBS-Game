@@ -5,6 +5,7 @@ import { GameHUD } from './components/GameHUD';
 import { GameSplashLoader } from './components/GameSplashLoader';
 import { GarageModal } from './components/GarageModal';
 import { ImpoundModal } from './components/ImpoundModal';
+import { useAutoLandscape } from './components/OrientationGuard';
 import { PumpModal } from './components/PumpModal';
 import { RickshawHUD } from './components/RickshawHUD';
 import {
@@ -35,6 +36,7 @@ export function App() {
   const pendingBusStartRef = useRef<{ stopId: string; routeId: DhakaRouteId } | null>(null);
   const pendingBusGarageRef = useRef(false);
 
+  const isCssLandscape = useAutoLandscape();
   const [bootReady, setBootReady] = useState(false);
   const [mode, setMode] = useState<ActiveMode>('menu');
   const [save, setSave] = useState<PlayerSaveState>(() => loadSaveState());
@@ -245,7 +247,13 @@ export function App() {
   };
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#0b1215]">
+    <div
+      className={
+        isCssLandscape
+          ? 'fixed top-1/2 left-1/2 w-[100dvh] h-[100dvw] -translate-x-1/2 -translate-y-1/2 rotate-90 overflow-hidden bg-[#0b1215]'
+          : 'relative w-screen h-screen overflow-hidden bg-[#0b1215]'
+      }
+    >
       <OfflineIndicator />
       {quotaExceeded && (
         <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm flex items-center justify-center gap-3">

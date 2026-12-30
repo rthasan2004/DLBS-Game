@@ -15,12 +15,13 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png'],
         manifest: {
           id: '/',
-          name: 'DLBS — ডি লিংক বাস সিমুলেটর',
+          name: 'D.LINK BUS SIMULATOR',
           short_name: 'DLBS',
           description: 'ধামরাই ঢুলিভিটা থেকে গুলিস্তান ৪০ কিমি রুট, আসল ডি-লিংক বাস, সিএনজি পাম্প ও মাল্টিপ্লেয়ারসহ থ্রিডি বাস সিমুলেটর।',
           theme_color: '#0b1215',
           background_color: '#0b1215',
           display: 'standalone',
+          orientation: 'landscape',
           start_url: '/',
           scope: '/',
           icons: [

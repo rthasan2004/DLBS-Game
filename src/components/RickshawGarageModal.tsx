@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { BatteryCharging, Check, Move3d, Play, Pause, Wrench, X } from 'lucide-react';
+import { toLandscapeDragDelta } from './OrientationGuard';
 import {
   BATTERY_PARTS,
   DECOR_OPTIONS,
@@ -333,7 +334,7 @@ export const RickshawGarageModal: React.FC<RickshawGarageModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#0b1215] select-none">
       {/* TOP HALF: Interactive 3D Preview of Rickshaw & Driver (Drag with finger or mouse to rotate) */}
-      <div className="relative w-full h-[46vh] sm:h-[50vh] shrink-0 border-b border-white/15 bg-[#132028]">
+      <div className="relative w-full h-[46%] sm:h-[50%] shrink-0 border-b border-white/15 bg-[#132028]">
         <div
           ref={mountRef}
           className="w-full h-full cursor-grab active:cursor-grabbing touch-none"
@@ -345,8 +346,10 @@ export const RickshawGarageModal: React.FC<RickshawGarageModalProps> = ({
           }}
           onPointerMove={(e) => {
             if (!orbitRef.current.dragging) return;
-            const dx = e.clientX - orbitRef.current.lx;
-            const dy = e.clientY - orbitRef.current.ly;
+            const [dx, dy] = toLandscapeDragDelta(
+              e.clientX - orbitRef.current.lx,
+              e.clientY - orbitRef.current.ly,
+            );
             orbitRef.current.lx = e.clientX;
             orbitRef.current.ly = e.clientY;
             orbitRef.current.yaw -= dx * 0.011;

@@ -123,8 +123,8 @@ export const GameSplashLoader: React.FC<GameSplashLoaderProps> = ({ onReady }) =
           />
         </div>
 
-        <h1 className="font-display text-2xl font-extrabold tracking-wide text-white sm:text-3xl">
-          DLBS <span className="text-[#dce84f]">সিমুলেটর</span>
+        <h1 className="font-display text-center text-xl font-extrabold tracking-wide text-white sm:text-2xl">
+          <span className="text-[#dce84f]">D.LINK</span> BUS SIMULATOR
         </h1>
         <p className="mt-1 text-center text-xs text-slate-400 sm:text-sm">
           ধামরাই ঢুলিভিটা – গুলিস্তান · ৩ডি বাস ও রিকশা

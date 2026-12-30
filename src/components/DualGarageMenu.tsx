@@ -12,6 +12,7 @@ import { MODE_BENEFITS, type OnlineServerInfo } from '../game/networkMode';
 import { buildRickshawModel, animateRickshawRig } from '../game/rickshawModels';
 import type { DhakaRouteId, PlayerSaveState, PlayNetworkMode } from '../game/types';
 import { getBatterySpec } from '../game/rickshawCatalog';
+import { toLandscapeDragDelta } from './OrientationGuard';
 import { PWAInstallButton } from './PWAInstallBanner';
 import { RICKSHAW_TIERS, type RickshawCustomState } from './RickshawGarageModal';
 
