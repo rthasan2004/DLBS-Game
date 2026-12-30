@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ConductorAudioModal } from './components/ConductorAudioModal';
 import { DualGarageMenu } from './components/DualGarageMenu';
 import { GameHUD } from './components/GameHUD';
@@ -38,6 +38,7 @@ export function App() {
 
   const isCssLandscape = useAutoLandscape();
   const [bootReady, setBootReady] = useState(false);
+  const handleBootReady = useCallback(() => setBootReady(true), []);
   const [mode, setMode] = useState<ActiveMode>('menu');
   const [save, setSave] = useState<PlayerSaveState>(() => loadSaveState());
   const [hud, setHud] = useState<HudSnapshot | null>(null);
@@ -286,10 +287,10 @@ export function App() {
       {mode === 'rickshaw' && <div ref={rickshawMountRef} className="w-full h-full" />}
 
       {/* Initial entry loading screen driven by real network speed */}
-      {!bootReady && <GameSplashLoader onReady={() => setBootReady(true)} />}
+      {!bootReady && <GameSplashLoader onReady={handleBootReady} />}
 
-      {/* Dual-Vehicle Live 3D Garage Showroom Main Menu (Bus LEFT, Rickshaw RIGHT) */}
-      {bootReady && mode === 'menu' && !showRickGarage && (
+      {/* Dual-Vehicle Live 3D Garage Showroom Main Menu (mounted underneath so reveal is instant!) */}
+      {mode === 'menu' && !showRickGarage && (
         <DualGarageMenu
           save={save}
           rickCustom={rickCustom}

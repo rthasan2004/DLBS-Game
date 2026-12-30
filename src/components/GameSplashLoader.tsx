@@ -14,10 +14,33 @@ export const GameSplashLoader: React.FC<GameSplashLoaderProps> = ({ onReady }) =
   const [displayPct, setDisplayPct] = useState<number>(() => getGlbProgressSnapshot().percent);
   const [fadingOut, setFadingOut] = useState(false);
   const [stalled, setStalled] = useState(false);
+
+  const onReadyRef = useRef(onReady);
+  onReadyRef.current = onReady;
+
   const targetPctRef = useRef(snap.percent);
   const finishedRef = useRef(false);
   const lastMoveAtRef = useRef(Date.now());
   const lastBytesRef = useRef(snap.loadedBytes);
+  const finishTimerRef = useRef<number | null>(null);
+  const fadeTimerRef = useRef<number | null>(null);
+
+  const triggerFinish = useRef(() => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    targetPctRef.current = 100;
+    setDisplayPct(100);
+    // Start fade-out immediately and enter the game right after the quick transition
+    fadeTimerRef.current = window.setTimeout(() => setFadingOut(true), 40);
+    finishTimerRef.current = window.setTimeout(() => onReadyRef.current(), 240);
+  });
+
+  useEffect(() => {
+    return () => {
+      if (fadeTimerRef.current !== null) window.clearTimeout(fadeTimerRef.current);
+      if (finishTimerRef.current !== null) window.clearTimeout(finishTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     return subscribeGlbProgress((next) => {
@@ -28,27 +51,38 @@ export const GameSplashLoader: React.FC<GameSplashLoaderProps> = ({ onReady }) =
         lastMoveAtRef.current = Date.now();
         setStalled(false);
       }
+      if (next.ready) {
+        triggerFinish.current();
+      }
     });
   }, []);
 
-  // Watchdog so users with broken/offline network can always enter cleanly
+  // Watchdog: if offline or stalled after 8s, show quick Enter button;
+  // if bytes already hit >=99% and GLB parsing takes too long, enter cleanly after 1.5s
   useEffect(() => {
     const id = window.setInterval(() => {
-      if (!navigator.onLine || Date.now() - lastMoveAtRef.current > 14_000) {
+      if (finishedRef.current) return;
+      const idleMs = Date.now() - lastMoveAtRef.current;
+      if (targetPctRef.current >= 99 && idleMs > 1500) {
+        triggerFinish.current();
+        return;
+      }
+      if (!navigator.onLine || idleMs > 8000) {
         setStalled(true);
       }
-    }, 1500);
+    }, 500);
     return () => window.clearInterval(id);
   }, []);
 
-  // Smooth visual glide toward actual downloaded percentage (never exceeds real bytes)
+  // Fast, smooth glide toward actual downloaded percentage
   useEffect(() => {
     let raf = 0;
     const step = () => {
+      if (finishedRef.current) return;
       setDisplayPct((prev) => {
         const target = targetPctRef.current;
         if (Math.abs(target - prev) < 0.25) return target;
-        const speed = target >= 100 ? 0.28 : 0.16;
+        const speed = target >= 99 ? 0.45 : 0.25;
         return prev + (target - prev) * speed;
       });
       raf = requestAnimationFrame(step);
@@ -57,23 +91,11 @@ export const GameSplashLoader: React.FC<GameSplashLoaderProps> = ({ onReady }) =
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  useEffect(() => {
-    if (!snap.ready || finishedRef.current) return;
-    if (displayPct < 99.4) return;
-    finishedRef.current = true;
-    const t1 = window.setTimeout(() => setFadingOut(true), 180);
-    const t2 = window.setTimeout(() => onReady(), 460);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-    };
-  }, [snap.ready, displayPct, onReady]);
-
   const roundedPct = Math.min(100, Math.round(displayPct));
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0b1215] px-6 text-white transition-opacity duration-300 ${
+      className={`fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#0b1215] px-6 text-white transition-opacity duration-200 ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
@@ -101,7 +123,7 @@ export const GameSplashLoader: React.FC<GameSplashLoaderProps> = ({ onReady }) =
         <div className="mt-8 w-full rounded-2xl border border-white/10 bg-[#111c22]/90 p-4 shadow-2xl">
           <div className="mb-2 flex items-center justify-between text-xs">
             <span className="font-semibold text-slate-200">
-              {snap.ready ? 'Preparing game...' : 'Loading...'}
+              {snap.ready || roundedPct >= 100 ? 'Preparing game...' : 'Loading...'}
             </span>
             <span className="font-mono text-sm font-bold text-[#dce84f]">
               {roundedPct}%
@@ -119,11 +141,7 @@ export const GameSplashLoader: React.FC<GameSplashLoaderProps> = ({ onReady }) =
         {stalled && !snap.ready && (
           <button
             type="button"
-            onClick={() => {
-              if (finishedRef.current) return;
-              finishedRef.current = true;
-              onReady();
-            }}
+            onClick={() => triggerFinish.current()}
             className="mt-4 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-slate-200 transition hover:bg-white/10"
           >
             Enter
