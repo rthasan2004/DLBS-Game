@@ -1,0 +1,17 @@
+name = "dlbs-game"
+main = "worker/index.ts"
+compatibility_date = "2026-03-01"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*", "/ws/*"]
+
+[[durable_objects.bindings]]
+name = "DLBS_HUB"
+class_name = "DlbsRoomHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DlbsRoomHub"]

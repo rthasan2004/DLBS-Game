@@ -1,0 +1,6 @@
+{
+  "name": "BSBD — Bus Simulator Bangladesh",
+  "description": "বাংলাদেশের মহাসড়ক, পদ্মা সেতু, টোল প্লাজা ও লোকাল বাস নিয়ে বাস্তবসম্মত থ্রিডি বাস সিমুলেটর গেম।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
