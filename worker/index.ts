@@ -851,6 +851,35 @@ export default {
       return handleTts(request, env);
     }
 
+    if (url.pathname === '/.well-known/assetlinks.json') {
+      return new Response(
+        JSON.stringify(
+          [
+            {
+              relation: ['delegate_permission/common.handle_all_urls'],
+              target: {
+                namespace: 'android_app',
+                package_name: 'dev.workers.rhusama2004.dlbs_game.twa',
+                sha256_cert_fingerprints: [
+                  'B2:1E:CD:07:DD:0F:07:6C:A6:D0:EF:A0:78:E6:60:F3:5D:42:B5:E7:BD:7E:ED:6C:E9:3B:CD:DE:63:E4:9A:4D',
+                ],
+              },
+            },
+          ],
+          null,
+          2,
+        ),
+        {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Cache-Control': 'public, max-age=3600',
+            ...corsHeaders(env),
+          },
+        },
+      );
+    }
+
     if (env.ASSETS) {
       return env.ASSETS.fetch(request);
     }
