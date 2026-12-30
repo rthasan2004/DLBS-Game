@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Wifi, WifiOff } from 'lucide-react';
 import {
   getGlbProgressSnapshot,
   subscribeGlbProgress,
@@ -10,44 +9,15 @@ interface GameSplashLoaderProps {
   onReady: () => void;
 }
 
-function formatBytesMb(bytes: number): string {
-  const mb = bytes / (1024 * 1024);
-  return `${mb.toFixed(1)} MB`;
-}
-
-function formatSpeed(bps: number, fromCache: boolean, isOnline: boolean): string {
-  if (!isOnline) return 'অফলাইন মোড';
-  if (fromCache) return 'ক্যাশ থেকে প্রস্তুত';
-  if (bps <= 0) return 'সংযোগ যাচাই...';
-  if (bps >= 1024 * 1024) {
-    return `${(bps / (1024 * 1024)).toFixed(1)} MB/s`;
-  }
-  return `${Math.max(1, Math.round(bps / 1024))} KB/s`;
-}
-
 export const GameSplashLoader: React.FC<GameSplashLoaderProps> = ({ onReady }) => {
   const [snap, setSnap] = useState<GlbProgressSnapshot>(() => getGlbProgressSnapshot());
   const [displayPct, setDisplayPct] = useState<number>(() => getGlbProgressSnapshot().percent);
   const [fadingOut, setFadingOut] = useState(false);
   const [stalled, setStalled] = useState(false);
-  const [isOnline, setIsOnline] = useState(
-    typeof navigator !== 'undefined' ? navigator.onLine : true,
-  );
   const targetPctRef = useRef(snap.percent);
   const finishedRef = useRef(false);
   const lastMoveAtRef = useRef(Date.now());
   const lastBytesRef = useRef(snap.loadedBytes);
-
-  useEffect(() => {
-    const onOnline = () => setIsOnline(true);
-    const onOffline = () => setIsOnline(false);
-    window.addEventListener('online', onOnline);
-    window.addEventListener('offline', onOffline);
-    return () => {
-      window.removeEventListener('online', onOnline);
-      window.removeEventListener('offline', onOffline);
-    };
-  }, []);
 
   useEffect(() => {
     return subscribeGlbProgress((next) => {
@@ -126,15 +96,12 @@ export const GameSplashLoader: React.FC<GameSplashLoaderProps> = ({ onReady }) =
         <h1 className="font-display text-center text-xl font-extrabold tracking-wide text-white sm:text-2xl">
           <span className="text-[#dce84f]">D.LINK</span> BUS SIMULATOR
         </h1>
-        <p className="mt-1 text-center text-xs text-slate-400 sm:text-sm">
-          ধামরাই ঢুলিভিটা – গুলিস্তান · ৩ডি বাস ও রিকশা
-        </p>
 
-        {/* Network-speed-driven Loading Bar ("লোডিং দাগ") */}
+        {/* Clean Loading Bar: English label + % only */}
         <div className="mt-8 w-full rounded-2xl border border-white/10 bg-[#111c22]/90 p-4 shadow-2xl">
           <div className="mb-2 flex items-center justify-between text-xs">
             <span className="font-semibold text-slate-200">
-              {snap.ready ? 'গেম প্রস্তুত হচ্ছে...' : 'রিসোর্স লোড হচ্ছে...'}
+              {snap.ready ? 'Preparing game...' : 'Loading...'}
             </span>
             <span className="font-mono text-sm font-bold text-[#dce84f]">
               {roundedPct}%
@@ -146,20 +113,6 @@ export const GameSplashLoader: React.FC<GameSplashLoaderProps> = ({ onReady }) =
               className="h-full rounded-full bg-gradient-to-r from-[#a3e635] via-[#dce84f] to-[#34d399] shadow-[0_0_14px_rgba(220,232,79,0.55)] transition-[width] duration-75 ease-out"
               style={{ width: `${Math.max(3, displayPct)}%` }}
             />
-          </div>
-
-          <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-400">
-            <span className="font-mono">
-              {formatBytesMb(snap.loadedBytes)} / {formatBytesMb(snap.totalBytes)}
-            </span>
-            <span className="flex items-center gap-1.5 font-mono text-emerald-300">
-              {isOnline ? (
-                <Wifi className="h-3.5 w-3.5 text-emerald-400" />
-              ) : (
-                <WifiOff className="h-3.5 w-3.5 text-amber-400" />
-              )}
-              <span>{formatSpeed(snap.speedBps, snap.fromCache, isOnline)}</span>
-            </span>
           </div>
         </div>
 
@@ -173,7 +126,7 @@ export const GameSplashLoader: React.FC<GameSplashLoaderProps> = ({ onReady }) =
             }}
             className="mt-4 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-slate-200 transition hover:bg-white/10"
           >
-            সরাসরি প্রবেশ করুন
+            Enter
           </button>
         )}
       </div>
