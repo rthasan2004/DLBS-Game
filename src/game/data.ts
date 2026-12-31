@@ -21,7 +21,10 @@ import type {
 
 export const TOTAL_CORRIDOR_KM = 40.0;
 export const SHARED_END_KM = 32.0; // Asad Gate fork at ~32 km, Dhaka branches run 32..40 km
-export const WORLD_SCALE_PER_KM = 115; // 40 km => ~4600 world units along smooth curved path
+export const CORRIDOR_SCALE = 4.2; // 4.2x longer highway (~25,150 units -> ~20-25 min full drive!)
+export const WORLD_SCALE_PER_KM = 115 * CORRIDOR_SCALE;
+export const SHARED_UNITS_PER_KM = 161 * CORRIDOR_SCALE; // true arc-length density along shared corridor
+export const BRANCH_UNITS_PER_KM = 105 * CORRIDOR_SCALE; // true arc-length density along Dhaka branches
 export const LANE_OFFSET = 5.52; // 1.2x widened left/right lane offset within each carriageway
 export const CARRIAGEWAY_OFFSET = 11.28; // 1.2x widened center of outbound (-right) vs return (+right) carriageway
 export const ROAD_HALF_WIDTH = 21.6; // 1.2x widened 4-lane divided highway tarmac (total 43.2m)
@@ -154,79 +157,95 @@ export const CHECKPOINT_STOP_IDS = [
  * Hemayetpur curve, Aminbazar bend, Gabtoli → Technical → Mirpur Rd south-east curve → Asad Gate).
  * Coordinates use world units (scale ~115 units per km).
  */
-export const SHARED_WAYPOINTS: Vec2[] = [
-  { x: 0, z: 0 }, // 0 km - Dhulivita Bus Stop
-  { x: 130, z: 58 }, // 1.0 km - Dhamrai Thana Stand bend
-  { x: 268, z: -28 }, // 2.3 km - Chayanica / Monno Ceramics S-curve
-  { x: 420, z: 96 }, // 3.4 km - Islampur Bridge curve
-  { x: 590, z: 165 }, // 4.8 km - Nayarhat Bazar sweeping bend
-  { x: 775, z: 42 }, // 6.3 km - NITER / Kohinur Gate curve
-  { x: 965, z: 145 }, // 7.8 km - Beltola sweeping bend
-  { x: 1145, z: 265 }, // 9.2 km - Baishmile / Gono Univ curve
-  { x: 1320, z: 162 }, // 10.6 km - Ansar Camp / Niribili S-bend
-  { x: 1500, z: 295 }, // 12.6 km - Smritishoudho sweeping approach
-  { x: 1665, z: 435 }, // 13.6 km - Nabinagar Y-junction loop
-  { x: 1835, z: 405 }, // 15.0 km - Savar Cantonment / Padatik Gate curve
-  { x: 1995, z: 585 }, // 16.5 km - Bishmile JU Lake S-bend
-  { x: 2135, z: 765 }, // 17.8 km - C&B / Dairy Farm curve
-  { x: 2295, z: 855 }, // 19.0 km - BPATC Gate / Radio Colony bend
-  { x: 2415, z: 1055 }, // 20.8 km - Shimultola / Savar Bazar
-  { x: 2455, z: 1245 }, // 22.4 km - Pakiza / Savar Thana Stand
-  { x: 2585, z: 1405 }, // 23.8 km - Genda / Ulail curve
-  { x: 2715, z: 1475 }, // 25.0 km - Karnatali & Bank Town Bridge S-curve
-  { x: 2885, z: 1645 }, // 26.2 km - Fulbaria / Lalon CNG
-  { x: 3065, z: 1615 }, // 27.4 km - Hemayetpur R504 bend
-  { x: 3255, z: 1735 }, // 28.4 km - Jadurchor Bridge & Boliarpur
-  { x: 3425, z: 1825 }, // 29.5 km - Aminbazar Warehouse & Bridge curve
-  { x: 3535, z: 1985 }, // 30.2 km - Gabtoli Bus Terminal bend
-  { x: 3630, z: 2135 }, // 30.8 km - Technical Bus Stand curve onto Mirpur Rd
-  { x: 3615, z: 2315 }, // 31.4 km - Kallyanpur / Shyamoli Square S-curve
-  { x: 3670, z: 2475 }, // 32.0 km - Asad Gate 3-way fork
-];
+const scalePt = (p: Vec2): Vec2 => ({ x: p.x * CORRIDOR_SCALE, z: p.z * CORRIDOR_SCALE });
+
+export const SHARED_WAYPOINTS: Vec2[] = (
+  [
+    { x: 0, z: 0 }, // 0 km - Dhulivita Bus Stop
+    { x: 130, z: 58 }, // 1.0 km - Dhamrai Thana Stand bend
+    { x: 268, z: -28 }, // 2.3 km - Chayanica / Monno Ceramics S-curve
+    { x: 420, z: 96 }, // 3.4 km - Islampur Bridge curve
+    { x: 590, z: 165 }, // 4.8 km - Nayarhat Bazar sweeping bend
+    { x: 775, z: 42 }, // 6.3 km - NITER / Kohinur Gate curve
+    { x: 965, z: 145 }, // 7.8 km - Beltola sweeping bend
+    { x: 1145, z: 265 }, // 9.2 km - Baishmile / Gono Univ curve
+    { x: 1320, z: 162 }, // 10.6 km - Ansar Camp / Niribili S-bend
+    { x: 1500, z: 295 }, // 12.6 km - Smritishoudho sweeping approach
+    { x: 1665, z: 435 }, // 13.6 km - Nabinagar Y-junction loop
+    { x: 1835, z: 405 }, // 15.0 km - Savar Cantonment / Padatik Gate curve
+    { x: 1995, z: 585 }, // 16.5 km - Bishmile JU Lake S-bend
+    { x: 2135, z: 765 }, // 17.8 km - C&B / Dairy Farm curve
+    { x: 2295, z: 855 }, // 19.0 km - BPATC Gate / Radio Colony bend
+    { x: 2415, z: 1055 }, // 20.8 km - Shimultola / Savar Bazar
+    { x: 2455, z: 1245 }, // 22.4 km - Pakiza / Savar Thana Stand
+    { x: 2585, z: 1405 }, // 23.8 km - Genda / Ulail curve
+    { x: 2715, z: 1475 }, // 25.0 km - Karnatali & Bank Town Bridge S-curve
+    { x: 2885, z: 1645 }, // 26.2 km - Fulbaria / Lalon CNG
+    { x: 3065, z: 1615 }, // 27.4 km - Hemayetpur R504 bend
+    { x: 3255, z: 1735 }, // 28.4 km - Jadurchor Bridge & Boliarpur
+    { x: 3425, z: 1825 }, // 29.5 km - Aminbazar Warehouse & Bridge curve
+    { x: 3535, z: 1985 }, // 30.2 km - Gabtoli Bus Terminal bend
+    { x: 3630, z: 2135 }, // 30.8 km - Technical Bus Stand curve onto Mirpur Rd
+    { x: 3615, z: 2315 }, // 31.4 km - Kallyanpur / Shyamoli Square S-curve
+    { x: 3670, z: 2475 }, // 32.0 km - Asad Gate 3-way fork
+  ] as Vec2[]
+).map(scalePt);
 
 const ASAD_GATE = SHARED_WAYPOINTS[SHARED_WAYPOINTS.length - 1];
-export const GULISTAN_PT: Vec2 = { x: 4235, z: 3115 };
+export const GULISTAN_PT: Vec2 = scalePt({ x: 4235, z: 3115 });
 
 // Route 1: Lake Rd → Crescent Lake → Bijoy Sarani → Tejgaon → Mouchak → Malibagh → Rajarbagh → Gulistan
 export const BRANCH_BIJOY_WAYPOINTS: Vec2[] = [
   ASAD_GATE,
-  { x: 3775, z: 2445 }, // Lake Road turn at Ganabhaban
-  { x: 3925, z: 2465 }, // Crescent Lake & Parliament Lake
-  { x: 4085, z: 2525 }, // Bijoy Sarani Mor (RED jam)
-  { x: 4225, z: 2610 }, // Tejgaon / Dhaka Elevated Expy
-  { x: 4325, z: 2740 }, // Love Rd / Dhaka Polytechnic
-  { x: 4365, z: 2890 }, // Mouchak Moghbazar Flyover
-  { x: 4345, z: 3035 }, // Malibagh / Rajarbagh Signal
-  { x: 4295, z: 3115 }, // Fokirapol / Baitul Mukarram / Stadium
+  ...(
+    [
+      { x: 3775, z: 2445 }, // Lake Road turn at Ganabhaban
+      { x: 3925, z: 2465 }, // Crescent Lake & Parliament Lake
+      { x: 4085, z: 2525 }, // Bijoy Sarani Mor (RED jam)
+      { x: 4225, z: 2610 }, // Tejgaon / Dhaka Elevated Expy
+      { x: 4325, z: 2740 }, // Love Rd / Dhaka Polytechnic
+      { x: 4365, z: 2890 }, // Mouchak Moghbazar Flyover
+      { x: 4345, z: 3035 }, // Malibagh / Rajarbagh Signal
+      { x: 4295, z: 3115 }, // Fokirapol / Baitul Mukarram / Stadium
+    ] as Vec2[]
+  ).map(scalePt),
   GULISTAN_PT,
 ];
 
 // Route 2: Manik Mia Ave → Farmgate → Karwan Bazar → Banglamotor → Shahbagh → Paltan → Gulistan
 export const BRANCH_FARMGATE_WAYPOINTS: Vec2[] = [
   ASAD_GATE,
-  { x: 3755, z: 2560 }, // Aarong Lalmatia / Manik Mia Ave
-  { x: 3865, z: 2630 }, // Khamar Bari Goal Chottor
-  { x: 3945, z: 2725 }, // Farmgate Metro & Overbridge
-  { x: 4000, z: 2835 }, // Karwan Bazar / SAARC Fountain
-  { x: 4050, z: 2925 }, // Banglamotor (RED jam)
-  { x: 4095, z: 3010 }, // Shahbagh Metro
-  { x: 4160, z: 3065 }, // Motsho Bhaban / Ramna Park
-  { x: 4215, z: 3080 }, // Paltan / Secretariat / Baitul Mukarram
+  ...(
+    [
+      { x: 3755, z: 2560 }, // Aarong Lalmatia / Manik Mia Ave
+      { x: 3865, z: 2630 }, // Khamar Bari Goal Chottor
+      { x: 3945, z: 2725 }, // Farmgate Metro & Overbridge
+      { x: 4000, z: 2835 }, // Karwan Bazar / SAARC Fountain
+      { x: 4050, z: 2925 }, // Banglamotor (RED jam)
+      { x: 4095, z: 3010 }, // Shahbagh Metro
+      { x: 4160, z: 3065 }, // Motsho Bhaban / Ramna Park
+      { x: 4215, z: 3080 }, // Paltan / Secretariat / Baitul Mukarram
+    ] as Vec2[]
+  ).map(scalePt),
   GULISTAN_PT,
 ];
 
 // Route 3: Farmgate → Banglamotor → Minto Rd → Hare Rd → Kakrail → High Court → Bango Bazar → Gulistan
 export const BRANCH_MINTO_WAYPOINTS: Vec2[] = [
   ASAD_GATE,
-  { x: 3730, z: 2595 }, // Manik Mia lower bend
-  { x: 3830, z: 2700 }, // Farmgate / Indira Rd
-  { x: 3915, z: 2825 }, // Karwan Bazar West
-  { x: 3985, z: 2935 }, // Banglamotor InterContinental
-  { x: 4065, z: 2955 }, // Minto Rd → State Guest House Jamuna
-  { x: 4135, z: 2990 }, // Hare Rd / Kakrail Mashjid
-  { x: 4140, z: 3085 }, // Supreme Court / Kadam Foara
-  { x: 4165, z: 3175 }, // College Rd / Bango Bazar
-  { x: 4220, z: 3170 }, // Dhaka Trade Center / Gulistan Rd
+  ...(
+    [
+      { x: 3730, z: 2595 }, // Manik Mia lower bend
+      { x: 3830, z: 2700 }, // Farmgate / Indira Rd
+      { x: 3915, z: 2825 }, // Karwan Bazar West
+      { x: 3985, z: 2935 }, // Banglamotor InterContinental
+      { x: 4065, z: 2955 }, // Minto Rd → State Guest House Jamuna
+      { x: 4135, z: 2990 }, // Hare Rd / Kakrail Mashjid
+      { x: 4140, z: 3085 }, // Supreme Court / Kadam Foara
+      { x: 4165, z: 3175 }, // College Rd / Bango Bazar
+      { x: 4220, z: 3170 }, // Dhaka Trade Center / Gulistan Rd
+    ] as Vec2[]
+  ).map(scalePt),
   GULISTAN_PT,
 ];
 
@@ -236,10 +255,9 @@ export const BRANCH_WAYPOINTS: Record<DhakaRouteId, Vec2[]> = {
   minto_kakrail: BRANCH_MINTO_WAYPOINTS,
 };
 
-// Well-spaced unique bus stops (~2.0-3.6 km apart so every drive between stops feels realistic!)
-// All 8 CHECKPOINT_STOP_IDS are preserved and every kept stop matches its exact landmark km position.
+// All 51 unique bus stops (32 shared + 7 Route 1 + 7 Route 2 + 4 Route 3 + 1 Gulistan Bus Stop)
 export const ALL_STOPS: StopDef[] = [
-  // Shared corridor: Dhulivita → Asad Gate (13 well-spaced stops)
+  // Shared corridor: Dhulivita → Asad Gate (32 stops)
   {
     id: 'dhulivita',
     name: 'Dhulivita Bus Stop',
@@ -253,6 +271,25 @@ export const ALL_STOPS: StopDef[] = [
     passengerDemand: 10,
   },
   {
+    id: 'dhamrai_thana',
+    name: 'ধামরাই থানা স্ট্যান্ড',
+    shortName: 'ধামরাই থানা',
+    calloutName: 'ধামরাই থানা স্ট্যান্ড',
+    km: 1.0,
+    branch: 'shared',
+    side: 'both',
+    isMajor: true,
+    hasStudent: [
+      'dhamrai_college_boy',
+      'dhamrai_college_girl',
+      'hardinge_boy',
+      'hardinge_girl',
+      'afaz_boy',
+      'afaz_girl',
+    ],
+    passengerDemand: 11,
+  },
+  {
     id: 'islampur',
     name: 'Islampur Bus Stop',
     shortName: 'Islampur',
@@ -261,8 +298,19 @@ export const ALL_STOPS: StopDef[] = [
     branch: 'shared',
     side: 'both',
     isMajor: true,
-    hasStudent: ['madrasa', 'dhamrai_college_boy', 'dhamrai_college_girl'],
-    passengerDemand: 11,
+    hasStudent: ['madrasa'],
+    passengerDemand: 9,
+  },
+  {
+    id: 'nayarhat',
+    name: 'Nayarhat Bazar',
+    shortName: 'Nayarhat',
+    calloutName: 'নয়ারহাট',
+    km: 4.5,
+    branch: 'shared',
+    side: 'both',
+    isMajor: true,
+    passengerDemand: 7,
   },
   {
     id: 'kohinur_niter',
@@ -272,8 +320,19 @@ export const ALL_STOPS: StopDef[] = [
     km: 6.1,
     branch: 'shared',
     side: 'both',
-    isMajor: true,
-    passengerDemand: 8,
+    isMajor: false,
+    passengerDemand: 5,
+  },
+  {
+    id: 'beltola',
+    name: 'Beltola bus stand',
+    shortName: 'Beltola',
+    calloutName: 'বেলতলা',
+    km: 7.4,
+    branch: 'shared',
+    side: 'both',
+    isMajor: false,
+    passengerDemand: 5,
   },
   {
     id: 'baishmile',
@@ -285,7 +344,18 @@ export const ALL_STOPS: StopDef[] = [
     side: 'both',
     isMajor: true,
     hasStudent: ['mirza_golam'],
-    passengerDemand: 10,
+    passengerDemand: 9,
+  },
+  {
+    id: 'ansar_camp',
+    name: 'Ansar Camp',
+    shortName: 'Ansar Camp',
+    calloutName: 'আনসার ক্যাম্প',
+    km: 10.0,
+    branch: 'shared',
+    side: 'both',
+    isMajor: false,
+    passengerDemand: 4,
   },
   {
     id: 'niribili',
@@ -296,6 +366,17 @@ export const ALL_STOPS: StopDef[] = [
     branch: 'shared',
     side: 'both',
     isMajor: false,
+    passengerDemand: 5,
+  },
+  {
+    id: 'smritishoudho',
+    name: "National Martyrs' Monument",
+    shortName: 'স্মৃতিসৌধ',
+    calloutName: 'স্মৃতিসৌধ',
+    km: 12.6,
+    branch: 'shared',
+    side: 'both',
+    isMajor: true,
     passengerDemand: 7,
   },
   {
@@ -311,6 +392,17 @@ export const ALL_STOPS: StopDef[] = [
     passengerDemand: 12,
   },
   {
+    id: 'padatik_gate',
+    name: 'পদাতিক গেইট',
+    shortName: 'পদাতিক গেইট',
+    calloutName: 'পদাতিক গেইট',
+    km: 14.9,
+    branch: 'shared',
+    side: 'both',
+    isMajor: true,
+    passengerDemand: 6,
+  },
+  {
     id: 'bishmile_ju',
     name: 'বিশমাইল বাস স্টেশন (JU)',
     shortName: 'বিশমাইল',
@@ -319,7 +411,18 @@ export const ALL_STOPS: StopDef[] = [
     branch: 'shared',
     side: 'both',
     isMajor: true,
-    passengerDemand: 9,
+    passengerDemand: 8,
+  },
+  {
+    id: 'cb_stop',
+    name: 'C&B Stop',
+    shortName: 'C&B',
+    calloutName: 'সি এন্ড বি',
+    km: 17.6,
+    branch: 'shared',
+    side: 'both',
+    isMajor: false,
+    passengerDemand: 5,
   },
   {
     id: 'bpatc_gate',
@@ -330,7 +433,29 @@ export const ALL_STOPS: StopDef[] = [
     branch: 'shared',
     side: 'both',
     isMajor: false,
-    passengerDemand: 7,
+    passengerDemand: 4,
+  },
+  {
+    id: 'radio_colony',
+    name: 'Radio Colony',
+    shortName: 'Radio Colony',
+    calloutName: 'রেডিও কলোনি',
+    km: 19.6,
+    branch: 'shared',
+    side: 'both',
+    isMajor: false,
+    passengerDemand: 6,
+  },
+  {
+    id: 'shimultola',
+    name: 'Shimultola Bus Stop',
+    shortName: 'Shimultola',
+    calloutName: 'শিমুলতলা',
+    km: 20.5,
+    branch: 'shared',
+    side: 'both',
+    isMajor: false,
+    passengerDemand: 6,
   },
   {
     id: 'savar_bazar',
@@ -345,6 +470,28 @@ export const ALL_STOPS: StopDef[] = [
     passengerDemand: 12,
   },
   {
+    id: 'savar_notun_bazar',
+    name: 'সাভার নতুন বাজার বাসস্ট্যান্ড',
+    shortName: 'Pakiza',
+    calloutName: 'পাকিজা',
+    km: 22.1,
+    branch: 'shared',
+    side: 'both',
+    isMajor: false,
+    passengerDemand: 5,
+  },
+  {
+    id: 'savar_thana',
+    name: 'Savar Thana Stand',
+    shortName: 'Savar Thana',
+    calloutName: 'সাভার থানা স্ট্যান্ড',
+    km: 22.8,
+    branch: 'shared',
+    side: 'both',
+    isMajor: false,
+    passengerDemand: 6,
+  },
+  {
     id: 'genda',
     name: 'Genda Bazar',
     shortName: 'Genda',
@@ -353,7 +500,29 @@ export const ALL_STOPS: StopDef[] = [
     branch: 'shared',
     side: 'both',
     isMajor: false,
-    passengerDemand: 7,
+    passengerDemand: 6,
+  },
+  {
+    id: 'ulail',
+    name: 'Ulail',
+    shortName: 'Ulail',
+    calloutName: 'উলাইল',
+    km: 24.4,
+    branch: 'shared',
+    side: 'both',
+    isMajor: false,
+    passengerDemand: 4,
+  },
+  {
+    id: 'fulbaria_savar',
+    name: 'ফুলবাড়িয়া বাসস্ট্যান্ড',
+    shortName: 'ফুলবাড়িয়া',
+    calloutName: 'ফুলবাড়িয়া',
+    km: 25.3,
+    branch: 'shared',
+    side: 'both',
+    isMajor: true,
+    passengerDemand: 6,
   },
   {
     id: 'hemayetpur',
@@ -364,7 +533,40 @@ export const ALL_STOPS: StopDef[] = [
     branch: 'shared',
     side: 'both',
     isMajor: true,
-    passengerDemand: 11,
+    passengerDemand: 10,
+  },
+  {
+    id: 'jadurchor',
+    name: 'জাদুরচর',
+    shortName: 'জাদুরচর',
+    calloutName: 'জাদুরচর',
+    km: 27.4,
+    branch: 'shared',
+    side: 'both',
+    isMajor: false,
+    passengerDemand: 4,
+  },
+  {
+    id: 'boliarpur',
+    name: 'Boliarpur Bus Stand',
+    shortName: 'Boliarpur',
+    calloutName: 'বলিয়ারপুর',
+    km: 28.2,
+    branch: 'shared',
+    side: 'both',
+    isMajor: false,
+    passengerDemand: 5,
+  },
+  {
+    id: 'aminbazar',
+    name: 'Aminbazar',
+    shortName: 'Aminbazar',
+    calloutName: 'আমিনবাজার',
+    km: 29.2,
+    branch: 'shared',
+    side: 'both',
+    isMajor: true,
+    passengerDemand: 8,
   },
   {
     id: 'gabtoli',
@@ -378,6 +580,39 @@ export const ALL_STOPS: StopDef[] = [
     passengerDemand: 12,
   },
   {
+    id: 'technical',
+    name: 'Technical Bus Stand',
+    shortName: 'Technical',
+    calloutName: 'টেকনিক্যাল',
+    km: 30.6,
+    branch: 'shared',
+    side: 'both',
+    isMajor: true,
+    passengerDemand: 8,
+  },
+  {
+    id: 'kallyanpur',
+    name: 'Kallyanpur',
+    shortName: 'Kallyanpur',
+    calloutName: 'কল্যাণপুর',
+    km: 31.1,
+    branch: 'shared',
+    side: 'both',
+    isMajor: false,
+    passengerDemand: 6,
+  },
+  {
+    id: 'shyamoli',
+    name: 'Shyamoli Square',
+    shortName: 'Shyamoli',
+    calloutName: 'শ্যামলী',
+    km: 31.5,
+    branch: 'shared',
+    side: 'both',
+    isMajor: true,
+    passengerDemand: 8,
+  },
+  {
     id: 'asad_gate',
     name: 'Asad Gate',
     shortName: 'Asad Gate',
@@ -386,10 +621,10 @@ export const ALL_STOPS: StopDef[] = [
     branch: 'shared',
     side: 'both',
     isMajor: true,
-    passengerDemand: 10,
+    passengerDemand: 9,
   },
 
-  // Route 1 unique (3 stops spaced ~2.0-2.4 km apart)
+  // Route 1 unique (7 stops)
   {
     id: 'bijoy_sarani',
     name: 'Bijoy Sarani Mor',
@@ -399,7 +634,18 @@ export const ALL_STOPS: StopDef[] = [
     branch: 'bijoy_sarani',
     side: 'both',
     isMajor: true,
-    passengerDemand: 9,
+    passengerDemand: 8,
+  },
+  {
+    id: 'tejgaon',
+    name: 'Tejgaon (Dhaka Polytechnic)',
+    shortName: 'Tejgaon',
+    calloutName: 'তেজগাঁও',
+    km: 34.9,
+    branch: 'bijoy_sarani',
+    side: 'both',
+    isMajor: false,
+    passengerDemand: 6,
   },
   {
     id: 'moghbazar',
@@ -410,7 +656,29 @@ export const ALL_STOPS: StopDef[] = [
     branch: 'bijoy_sarani',
     side: 'both',
     isMajor: true,
-    passengerDemand: 9,
+    passengerDemand: 8,
+  },
+  {
+    id: 'mouchak',
+    name: 'Mouchak Market',
+    shortName: 'Mouchak',
+    calloutName: 'মৌচাক',
+    km: 36.9,
+    branch: 'bijoy_sarani',
+    side: 'both',
+    isMajor: false,
+    passengerDemand: 7,
+  },
+  {
+    id: 'malibagh',
+    name: 'Malibagh',
+    shortName: 'Malibagh',
+    calloutName: 'মালিবাগ',
+    km: 37.6,
+    branch: 'bijoy_sarani',
+    side: 'both',
+    isMajor: false,
+    passengerDemand: 6,
   },
   {
     id: 'rajarbagh',
@@ -420,11 +688,33 @@ export const ALL_STOPS: StopDef[] = [
     km: 38.4,
     branch: 'bijoy_sarani',
     side: 'both',
+    isMajor: false,
+    passengerDemand: 6,
+  },
+  {
+    id: 'fokirapol',
+    name: 'Fokirapol',
+    shortName: 'Fokirapol',
+    calloutName: 'ফকিরাপুল',
+    km: 39.2,
+    branch: 'bijoy_sarani',
+    side: 'both',
     isMajor: true,
-    passengerDemand: 8,
+    passengerDemand: 7,
   },
 
-  // Route 2 unique (3 stops spaced ~2.0 km apart)
+  // Route 2 unique (7 stops)
+  {
+    id: 'khamar_bari',
+    name: 'Khamar Bari Goal Chottor',
+    shortName: 'Khamar Bari',
+    calloutName: 'খামারবাড়ি',
+    km: 33.1,
+    branch: 'farmgate_shahbagh',
+    side: 'both',
+    isMajor: false,
+    passengerDemand: 6,
+  },
   {
     id: 'farmgate',
     name: 'Farmgate',
@@ -437,6 +727,17 @@ export const ALL_STOPS: StopDef[] = [
     passengerDemand: 12,
   },
   {
+    id: 'karwan_bazar',
+    name: 'Karwan Bazar',
+    shortName: 'Karwan Bazar',
+    calloutName: 'কারওয়ান বাজার',
+    km: 35.1,
+    branch: 'farmgate_shahbagh',
+    side: 'both',
+    isMajor: true,
+    passengerDemand: 9,
+  },
+  {
     id: 'banglamotor',
     name: 'Banglamotor',
     shortName: 'Banglamotor',
@@ -445,7 +746,18 @@ export const ALL_STOPS: StopDef[] = [
     branch: 'farmgate_shahbagh',
     side: 'both',
     isMajor: true,
-    passengerDemand: 9,
+    passengerDemand: 7,
+  },
+  {
+    id: 'shahbagh',
+    name: 'Shahbagh',
+    shortName: 'Shahbagh',
+    calloutName: 'শাহবাগ',
+    km: 37.2,
+    branch: 'farmgate_shahbagh',
+    side: 'both',
+    isMajor: true,
+    passengerDemand: 10,
   },
   {
     id: 'motsho_bhaban',
@@ -455,11 +767,22 @@ export const ALL_STOPS: StopDef[] = [
     km: 38.2,
     branch: 'farmgate_shahbagh',
     side: 'both',
+    isMajor: false,
+    passengerDemand: 6,
+  },
+  {
+    id: 'paltan',
+    name: 'Paltan (Baitul Mukarram)',
+    shortName: 'Paltan',
+    calloutName: 'পল্টন',
+    km: 39.2,
+    branch: 'farmgate_shahbagh',
+    side: 'both',
     isMajor: true,
-    passengerDemand: 8,
+    passengerDemand: 9,
   },
 
-  // Route 3 unique (2 stops spaced ~1.9 km apart)
+  // Route 3 unique (4 stops)
   {
     id: 'kakrail',
     name: 'Kakrail',
@@ -469,7 +792,18 @@ export const ALL_STOPS: StopDef[] = [
     branch: 'minto_kakrail',
     side: 'both',
     isMajor: true,
-    passengerDemand: 9,
+    passengerDemand: 7,
+  },
+  {
+    id: 'high_court',
+    name: 'High Court (Kadam Foara)',
+    shortName: 'High Court',
+    calloutName: 'হাইকোর্ট',
+    km: 37.5,
+    branch: 'minto_kakrail',
+    side: 'both',
+    isMajor: true,
+    passengerDemand: 6,
   },
   {
     id: 'bango_bazar',
@@ -480,10 +814,21 @@ export const ALL_STOPS: StopDef[] = [
     branch: 'minto_kakrail',
     side: 'both',
     isMajor: true,
-    passengerDemand: 9,
+    passengerDemand: 8,
+  },
+  {
+    id: 'dhaka_trade_center',
+    name: 'Dhaka Trade Center (Fulbaria)',
+    shortName: 'Fulbaria',
+    calloutName: 'ফুলবাড়িয়া ট্রেড সেন্টার',
+    km: 39.3,
+    branch: 'minto_kakrail',
+    side: 'both',
+    isMajor: false,
+    passengerDemand: 7,
   },
 
-  // Common destination stop
+  // Common destination stop (1 stop => total unique = 32 + 7 + 7 + 4 + 1 = 51!)
   {
     id: 'gulistan',
     name: 'Gulistan Bus Stop',

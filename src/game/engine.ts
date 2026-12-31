@@ -9,10 +9,12 @@ import {
 } from './conductorVoice';
 import {
   ALL_STOPS,
+  BRANCH_UNITS_PER_KM,
   BRANCH_WAYPOINTS,
   BRIDGES,
   BUS_TIERS,
   CARRIAGEWAY_OFFSET,
+  CORRIDOR_SCALE,
   GULISTAN_PT,
   JAM_ZONES,
   LANDMARKS,
@@ -20,10 +22,12 @@ import {
   PUMPS,
   ROAD_HALF_WIDTH,
   SHARED_END_KM,
+  SHARED_UNITS_PER_KM,
   SHARED_WAYPOINTS,
   TOTAL_CORRIDOR_KM,
   TRAFFIC_SIGNALS,
   WASH_POINTS,
+  WORLD_SCALE_PER_KM,
   formatBstTime,
   getActiveStopsForRoute,
   getBstNow,
@@ -132,6 +136,7 @@ interface SolidObstacle {
 
 interface WaitingCrowd {
   stopId: string;
+  sideSign: -1 | 1;
   group: THREE.Group;
   actors: Array<{ mesh: THREE.Group; uniform: UniformType; active: boolean; boardProgress: number }>;
   km: number;
@@ -646,7 +651,7 @@ export class DLBSEngine {
     const uvs: number[] = [];
     const indices: number[] = [];
 
-    const totalLen = Math.max(10, (kmEnd - kmStart) * 115);
+    const totalLen = Math.max(10, (kmEnd - kmStart) * WORLD_SCALE_PER_KM);
     for (let i = 0; i <= segments; i++) {
       const u = i / segments;
       const km = kmStart + u * (kmEnd - kmStart);
@@ -682,14 +687,15 @@ export class DLBSEngine {
   }
 
   private buildCorridorWorld(): void {
-    // Expansive lush Bengal green terrain plane beneath the 40 km corridor
+    // Expansive lush Bengal green terrain plane beneath the 40 km corridor (scaled 4.2x)
     const grassTex = createGrassTerrainTexture(this.maxAniso);
+    grassTex.repeat.set(grassTex.repeat.x * CORRIDOR_SCALE, grassTex.repeat.y * CORRIDOR_SCALE);
     const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(7800, 5600),
+      new THREE.PlaneGeometry(7800 * CORRIDOR_SCALE, 5600 * CORRIDOR_SCALE),
       new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.94, metalness: 0.02 }),
     );
     ground.rotation.x = -Math.PI / 2;
-    ground.position.set(2200, -0.15, 1600);
+    ground.position.set(2200 * CORRIDOR_SCALE, -0.15, 1600 * CORRIDOR_SCALE);
     ground.receiveShadow = true;
     this.worldGroup.add(ground);
 
@@ -699,7 +705,7 @@ export class DLBSEngine {
 
     // Main shared N5 corridor (Dhulivita -> Asad Gate)
     this.worldGroup.add(
-      this.buildRoadRibbon(this.sharedCurve, 0, SHARED_END_KM, 220, ROAD_HALF_WIDTH, 'farmgate_shahbagh', asphaltMatShared),
+      this.buildRoadRibbon(this.sharedCurve, 0, SHARED_END_KM, 560, ROAD_HALF_WIDTH, 'farmgate_shahbagh', asphaltMatShared),
     );
 
     // Visual-only 4-lane highway extension behind Dhulivita (km = 0) so grass never cuts off behind the start stop
@@ -769,7 +775,7 @@ export class DLBSEngine {
       const mat = new THREE.MeshStandardMaterial({ map: asphaltTexShared, roughness: 0.8, metalness: 0.08 });
       this.roadMaterials.push(mat);
       this.worldGroup.add(
-        this.buildRoadRibbon(this.branchCurves[bid], SHARED_END_KM, TOTAL_CORRIDOR_KM, 72, ROAD_HALF_WIDTH, bid, mat),
+        this.buildRoadRibbon(this.branchCurves[bid], SHARED_END_KM, TOTAL_CORRIDOR_KM, 140, ROAD_HALF_WIDTH, bid, mat),
       );
     });
 
@@ -807,7 +813,7 @@ export class DLBSEngine {
     const addDividers = (kmStart: number, kmEnd: number, stepKm: number, rid: DhakaRouteId) => {
       for (let km = kmStart; km < kmEnd; km += stepKm) {
         // Leave opening near Gulistan U-turn & Asad Gate fork
-        if (km > 39.75 || (km > 31.8 && km < 32.15)) continue;
+        if (km > 39.88 || (km > 31.92 && km < 32.06)) continue;
         const s = this.sampleCorridor(km, rid);
         dummy.position.set(s.pos.x, s.pos.y + 0.2, s.pos.z);
         dummy.rotation.set(0, Math.atan2(s.tangent.x, s.tangent.z), 0);
@@ -815,10 +821,10 @@ export class DLBSEngine {
         dividerMatrices.push(dummy.matrix.clone());
       }
     };
-    addDividers(0.2, SHARED_END_KM, 0.08, 'farmgate_shahbagh');
-    addDividers(SHARED_END_KM + 0.15, TOTAL_CORRIDOR_KM - 0.1, 0.08, 'bijoy_sarani');
-    addDividers(SHARED_END_KM + 0.15, TOTAL_CORRIDOR_KM - 0.1, 0.08, 'farmgate_shahbagh');
-    addDividers(SHARED_END_KM + 0.15, TOTAL_CORRIDOR_KM - 0.1, 0.08, 'minto_kakrail');
+    addDividers(0.05, SHARED_END_KM, 0.024, 'farmgate_shahbagh');
+    addDividers(SHARED_END_KM + 0.05, TOTAL_CORRIDOR_KM - 0.05, 0.032, 'bijoy_sarani');
+    addDividers(SHARED_END_KM + 0.05, TOTAL_CORRIDOR_KM - 0.05, 0.032, 'farmgate_shahbagh');
+    addDividers(SHARED_END_KM + 0.05, TOTAL_CORRIDOR_KM - 0.05, 0.032, 'minto_kakrail');
 
     // Real 3D River Bridges: anchored piers, box girder deck, parapet railings & grand Bengali arch signs!
     const waterMat = new THREE.MeshStandardMaterial({ color: 0x0e6b80, roughness: 0.16, metalness: 0.38 });
@@ -830,7 +836,7 @@ export class DLBSEngine {
       const rid: DhakaRouteId = b.branch === 'shared' ? 'farmgate_shahbagh' : b.branch;
       const midKm = (b.kmStart + b.kmEnd) * 0.5;
       const mid = this.sampleCorridor(midKm, rid);
-      const riverLen = (b.kmEnd - b.kmStart) * 115 * 0.78;
+      const riverLen = (b.kmEnd - b.kmStart) * WORLD_SCALE_PER_KM * 0.78;
       const river = new THREE.Mesh(new THREE.PlaneGeometry(240, riverLen), waterMat);
       river.rotation.x = -Math.PI / 2;
       river.rotation.z = -Math.atan2(mid.tangent.x, mid.tangent.z);
@@ -961,8 +967,8 @@ export class DLBSEngine {
       const stopCenter = this.sampleCorridor(stop.km, rid);
       this.stopWorldPos.set(stop.id, stopCenter.pos.clone());
 
-      // For starting stop Dhulivita (km=0), place visual shelter ~13m ahead so it's immediately visible in front/beside the bus
-      const shelterKm = stop.km === 0 ? 0.08 : stop.km;
+      // For starting stop Dhulivita (km=0), place visual shelter ~15m ahead so it's immediately visible in front/beside the bus
+      const shelterKm = stop.km === 0 ? 0.022 : stop.km;
       const s = this.sampleCorridor(shelterKm, rid);
       const roadYaw = Math.atan2(s.tangent.x, s.tangent.z);
       const sides: Array<-1 | 1> = stop.side === 'both' ? [-1, 1] : [stop.side === 'right' ? 1 : -1];
@@ -1074,7 +1080,7 @@ export class DLBSEngine {
     }
 
     // Prominent overhead directional fork gantry at Asad Gate (3 Dhaka routes!)
-    const forkSample = this.sampleCorridor(SHARED_END_KM - 0.14, 'farmgate_shahbagh');
+    const forkSample = this.sampleCorridor(SHARED_END_KM - 0.04, 'farmgate_shahbagh');
     const gantry = new THREE.Group();
     const gPillarMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.5 });
     for (const sx of [-1, 1]) {
@@ -1180,12 +1186,12 @@ export class DLBSEngine {
     }
 
     const addMedianLampsAndTrees = (kmEnd: number, rid: DhakaRouteId, kmStart = 0) => {
-      for (let km = kmStart; km < kmEnd; km += 0.24) {
+      for (let km = kmStart; km < kmEnd; km += 0.068) {
         const s = this.sampleCorridor(km, rid);
         const yaw = Math.atan2(s.tangent.x, s.tangent.z);
 
         // Center Median Double-Arm Street Lamp (skip Gulistan plaza & Asad fork)
-        if (km > 0.15 && km < 39.65 && !(km > 31.78 && km < 32.15)) {
+        if (km > 0.04 && km < 39.88 && !(km > 31.92 && km < 32.06)) {
           dummy.position.set(s.pos.x, s.pos.y + 4.3, s.pos.z);
           dummy.rotation.set(0, yaw, 0);
           dummy.scale.set(1, 1, 1);
@@ -1452,60 +1458,66 @@ export class DLBSEngine {
     for (let stopIdx = 0; stopIdx < ALL_STOPS.length; stopIdx++) {
       const stop = ALL_STOPS[stopIdx];
       const rid: DhakaRouteId = stop.branch === 'shared' ? 'farmgate_shahbagh' : stop.branch;
-      const shelterKm = stop.km === 0 ? 0.08 : stop.km;
+      const shelterKm = stop.km === 0 ? 0.022 : stop.km;
       const s = this.sampleCorridor(shelterKm, rid);
-      const group = new THREE.Group();
-      const count = Math.min(8, Math.max(2, Math.round(stop.passengerDemand * 0.55)));
-      const seatedCount = Math.min(benchSlotsZ.length, count >= 3 ? Math.ceil(count * 0.5) : 1);
+      const roadYaw = Math.atan2(s.tangent.x, s.tangent.z);
       const benchX = stopIdx % 2 === 0 ? 0.72 : 0.62;
-      const standingCount = count - seatedCount;
-      const actors: WaitingCrowd['actors'] = [];
+      const sides: Array<-1 | 1> = stop.side === 'both' ? [-1, 1] : [stop.side === 'right' ? 1 : -1];
 
-      for (let i = 0; i < count; i++) {
-        const uniform = this.pickUniformForStop(stop);
-        const mesh = buildPassengerModel(uniform);
-        const anim = mesh.userData.anim as PassengerAnimRefs | undefined;
-        if (i < seatedCount) {
-          if (anim) {
-            anim.leftLeg.rotation.x = -Math.PI * 0.46;
-            anim.rightLeg.rotation.x = -Math.PI * 0.46;
-            anim.leftArm.rotation.x = -0.45;
-            anim.rightArm.rotation.x = -0.45;
+      for (const sideSign of sides) {
+        const group = new THREE.Group();
+        const count = Math.min(8, Math.max(2, Math.round(stop.passengerDemand * 0.55)));
+        const seatedCount = Math.min(benchSlotsZ.length, count >= 3 ? Math.ceil(count * 0.5) : 1);
+        const standingCount = count - seatedCount;
+        const actors: WaitingCrowd['actors'] = [];
+
+        for (let i = 0; i < count; i++) {
+          const uniform = this.pickUniformForStop(stop);
+          const mesh = buildPassengerModel(uniform);
+          const anim = mesh.userData.anim as PassengerAnimRefs | undefined;
+          if (i < seatedCount) {
+            if (anim) {
+              anim.leftLeg.rotation.x = -Math.PI * 0.46;
+              anim.rightLeg.rotation.x = -Math.PI * 0.46;
+              anim.leftArm.rotation.x = -0.45;
+              anim.rightArm.rotation.x = -0.45;
+            }
+            mesh.position.set(benchX, 0.32, benchSlotsZ[i]);
+            mesh.rotation.y = -Math.PI * 0.5 + (Math.random() - 0.5) * 0.14;
+          } else {
+            const si = i - seatedCount;
+            const sz = standingCount > 1 ? (si - (standingCount - 1) * 0.5) * 0.72 : 0;
+            mesh.position.set(-1.12 + (Math.random() - 0.5) * 0.34, 0.24, sz);
+            mesh.rotation.y = -Math.PI * 0.5 + (Math.random() - 0.5) * 0.28;
           }
-          mesh.position.set(benchX, 0.32, benchSlotsZ[i]);
-          mesh.rotation.y = -Math.PI * 0.5 + (Math.random() - 0.5) * 0.14;
-        } else {
-          const si = i - seatedCount;
-          const sz = standingCount > 1 ? (si - (standingCount - 1) * 0.5) * 0.72 : 0;
-          mesh.position.set(-1.12 + (Math.random() - 0.5) * 0.34, 0.24, sz);
-          mesh.rotation.y = -Math.PI * 0.5 + (Math.random() - 0.5) * 0.28;
+          group.add(mesh);
+          actors.push({ mesh, uniform, active: true, boardProgress: 0 });
         }
-        group.add(mesh);
-        actors.push({ mesh, uniform, active: true, boardProgress: 0 });
+        group.position.set(
+          s.pos.x + s.right.x * sideSign * (ROAD_HALF_WIDTH + 2.35),
+          s.pos.y,
+          s.pos.z + s.right.z * sideSign * (ROAD_HALF_WIDTH + 2.35),
+        );
+        // Match shelter orientation: left (-1) faces +right toward road; right (+1) faces -right toward road
+        group.rotation.y = sideSign === -1 ? roadYaw : roadYaw + Math.PI;
+        this.worldGroup.add(group);
+        this.crowds.push({ stopId: stop.id, sideSign, group, actors, km: stop.km });
       }
-      group.position.set(
-        s.pos.x - s.right.x * (ROAD_HALF_WIDTH + 2.35),
-        s.pos.y,
-        s.pos.z - s.right.z * (ROAD_HALF_WIDTH + 2.35),
-      );
-      group.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
-      this.worldGroup.add(group);
-      this.crowds.push({ stopId: stop.id, group, actors, km: stop.km });
     }
   }
 
   private spawnInitialTraffic(): void {
     // Highway coaches, old-model cars, hiace, motorcycles & Tata 1615 trucks across both carriageways
     const poolKinds: VehicleKind[] = ['bus', 'car', 'truck', 'truck', 'car', 'motorcycle', 'bus', 'hiace', 'mini_highway', 'car'];
-    // Lighter, cleaner 4-lane highway traffic with lively right-lane oncoming flow
-    const total = this.isSoftwareGl ? 8 : 10;
+    // Lively 4-lane highway traffic scaled cleanly for the longer 4.2x corridor
+    const total = this.isSoftwareGl ? 10 : 14;
     for (let i = 0; i < total; i++) {
       // Slightly favor oncoming right carriageway (60%) so right lane is visibly balanced!
       const dir: TripDirection = i % 5 < 3 ? 'return' : 'outbound';
       const km =
         dir === 'return'
-          ? Math.max(0.35, Math.min(TOTAL_CORRIDOR_KM - 0.3, this.currentKm + 0.35 + Math.random() * 3.8))
-          : Math.max(0.25, Math.min(TOTAL_CORRIDOR_KM - 0.3, this.currentKm - 0.6 + Math.random() * 4.2));
+          ? Math.max(0.1, Math.min(TOTAL_CORRIDOR_KM - 0.1, this.currentKm + 0.12 + Math.random() * 1.15))
+          : Math.max(0.08, Math.min(TOTAL_CORRIDOR_KM - 0.1, this.currentKm - 0.18 + Math.random() * 1.25));
       const kind = poolKinds[i % poolKinds.length];
       this.spawnTrafficActor(kind, km, dir);
     }
@@ -2181,7 +2193,7 @@ export class DLBSEngine {
         const accelVal = spec.accel * (gearDir === -1 ? 0.5 : 1) * grip;
         this.playerSpeedMs += gearDir * accelVal * dt;
         const fuelSaver = this.networkMode === 'offline' ? 0.75 : 1.0;
-        this.save.fuel = Math.max(0, this.save.fuel - dt * (0.048 + Math.abs(this.playerSpeedMs) * 0.002) * fuelSaver);
+        this.save.fuel = Math.max(0, this.save.fuel - dt * ((0.048 + Math.abs(this.playerSpeedMs) * 0.002) / CORRIDOR_SCALE) * fuelSaver);
       } else if (this.inputs.throttle && this.doorsOpen) {
         this.showAlert('গেট খোলা! আগে গেট বন্ধ করুন।');
       }
@@ -2391,17 +2403,17 @@ export class DLBSEngine {
     for (const v of this.traffic) {
       const dirSign = v.direction === 'outbound' ? 1 : -1;
 
-      // Wider persistence window so passing vehicles genuinely pull away (and speeding up catches them!)
-      const tooFarBehind = v.direction === 'return' ? v.km < this.currentKm - 1.4 : v.km < this.currentKm - 2.0;
-      const tooFarAhead = v.direction === 'return' ? v.km > this.currentKm + 5.5 : v.km > this.currentKm + 6.8;
+      // Scaled persistence window for 4.2x corridor so traffic stays lively around player!
+      const tooFarBehind = v.direction === 'return' ? v.km < this.currentKm - 0.45 : v.km < this.currentKm - 0.55;
+      const tooFarAhead = v.direction === 'return' ? v.km > this.currentKm + 1.45 : v.km > this.currentKm + 1.65;
       if (tooFarBehind || tooFarAhead) {
         if (v.direction === 'return') {
-          // Keep right-side oncoming carriageway naturally flowing from far ahead
-          v.km = Math.max(0.3, Math.min(TOTAL_CORRIDOR_KM - 0.25, this.currentKm + 0.8 + Math.random() * 3.8));
+          // Keep right-side oncoming carriageway naturally flowing from ahead
+          v.km = Math.max(0.08, Math.min(TOTAL_CORRIDOR_KM - 0.1, this.currentKm + 0.3 + Math.random() * 1.05));
         } else {
           const spawnAhead = Math.random() > 0.28;
-          const offset = spawnAhead ? 1.4 + Math.random() * 4.4 : -(0.7 + Math.random() * 1.1);
-          v.km = Math.max(0.2, Math.min(TOTAL_CORRIDOR_KM - 0.2, this.currentKm + offset));
+          const offset = spawnAhead ? 0.38 + Math.random() * 1.15 : -(0.2 + Math.random() * 0.3);
+          v.km = Math.max(0.05, Math.min(TOTAL_CORRIDOR_KM - 0.08, this.currentKm + offset));
         }
         v.routeId = this.routeId;
         v.overtaking = false;
@@ -2439,7 +2451,7 @@ export class DLBSEngine {
         if (sig.state !== 'red') return false;
         if (sig.branch !== 'shared' && sig.branch !== this.routeId) return false;
         const dk = (sig.km - v.km) * dirSign;
-        return dk > 0.03 && dk < 0.22;
+        return dk > 0.008 && dk < 0.055;
       });
       if (redAhead) {
         v.braking = true;
@@ -2483,19 +2495,20 @@ export class DLBSEngine {
         v.targetLaneOffset = v.id % 2 === 0 ? 5.04 : -5.04;
       }
 
-      // Check generous spacing with other AI ahead in same lane so traffic spreads smoothly
+      // Check realistic spacing with other AI ahead in same lane so traffic spreads smoothly
       for (const other of this.traffic) {
         if (other.id === v.id || other.direction !== v.direction) continue;
         const dk = (other.km - v.km) * dirSign;
-        if (dk > 0 && dk < 0.28 && Math.abs(other.laneOffset - v.laneOffset) < 2.9) {
+        if (dk > 0 && dk < 0.07 && Math.abs(other.laneOffset - v.laneOffset) < 2.9) {
           v.braking = true;
-          targetSpeed = Math.min(targetSpeed, dk < 0.12 ? 0 : other.speedMs * 0.85);
+          targetSpeed = Math.min(targetSpeed, dk < 0.03 ? 0 : other.speedMs * 0.85);
         }
       }
 
       v.speedMs += (targetSpeed - v.speedMs) * Math.min(1, dt * (v.braking ? 7.5 : 3.4));
       v.laneOffset += (v.targetLaneOffset - v.laneOffset) * Math.min(1, dt * 3.0);
-      v.km += (v.speedMs * dirSign * dt) / 115;
+      const unitsPerKm = v.km < SHARED_END_KM ? SHARED_UNITS_PER_KM : BRANCH_UNITS_PER_KM;
+      v.km += (v.speedMs * dirSign * dt) / unitsPerKm;
 
       if (v.km <= 0.1) v.direction = 'outbound';
       if (v.km >= TOTAL_CORRIDOR_KM - 0.1) v.direction = 'return';
@@ -2754,8 +2767,11 @@ export class DLBSEngine {
             return;
           }
 
-          // 2) Board waiting crowd members — visibly walking from shelter to open front door!
-          const crowd = this.crowds.find((c) => c.stopId === currentStop!.id);
+          // 2) Board waiting crowd members from the active carriageway side (outbound -1 or return +1)!
+          const activeSide: -1 | 1 = this.direction === 'outbound' ? -1 : 1;
+          const crowd =
+            this.crowds.find((c) => c.stopId === currentStop!.id && c.sideSign === activeSide) ||
+            this.crowds.find((c) => c.stopId === currentStop!.id);
           const alreadyWalkingBoard = this.walkingPassengers.filter((w) => w.mode === 'board').length;
           if (crowd && this.boarded.length + alreadyWalkingBoard < spec.seatCapacity) {
             const waiting = crowd.actors.find((a) => a.active && a.boardProgress === 0);
@@ -3109,7 +3125,11 @@ export class DLBSEngine {
       this.direction === 'outbound'
         ? Math.max(0, Number((TOTAL_CORRIDOR_KM - this.currentKm).toFixed(2)))
         : Math.max(0, Number(this.currentKm.toFixed(2)));
-    const crowd = this.atStop ? this.crowds.find((c) => c.stopId === this.atStop!.id) : null;
+    const activeSide: -1 | 1 = this.direction === 'outbound' ? -1 : 1;
+    const crowd = this.atStop
+      ? this.crowds.find((c) => c.stopId === this.atStop!.id && c.sideSign === activeSide) ||
+        this.crowds.find((c) => c.stopId === this.atStop!.id)
+      : null;
     const waitingAtStop = crowd ? crowd.actors.filter((a) => a.active).length : 0;
     const jamAhead = JAM_ZONES.some(
       (j) =>

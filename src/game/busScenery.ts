@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   ALL_STOPS,
+  BRANCH_UNITS_PER_KM,
   BRIDGES,
   GULISTAN_PT,
   LANDMARKS,
@@ -8,6 +9,7 @@ import {
   PUMPS,
   ROAD_HALF_WIDTH,
   SHARED_END_KM,
+  SHARED_UNITS_PER_KM,
   SIDE_ROADS,
   SIDE_ROAD_WIDTH_SCALE,
   TOTAL_CORRIDOR_KM,
@@ -772,7 +774,7 @@ export function buildBusCorridorScenery(params: {
 
   for (const stop of ALL_STOPS) {
     const rid: DhakaRouteId = stop.branch === 'shared' ? 'farmgate_shahbagh' : stop.branch;
-    const shelterKm = stop.km === 0 ? 0.08 : stop.km;
+    const shelterKm = stop.km === 0 ? 0.022 : stop.km;
     const s = sampleCorridor(shelterKm, rid);
     const sides: Array<-1 | 1> = stop.side === 'both' ? [-1, 1] : [stop.side === 'right' ? 1 : -1];
     for (const sideSign of sides) {
@@ -981,7 +983,7 @@ export function buildBusCorridorScenery(params: {
     rid: DhakaRouteId,
     routeKey: 'shared' | DhakaRouteId,
   ) => {
-    const stepKm = 0.036; // ~4.14m per chunk
+    const stepKm = 0.022; // ~14.8m per chunk along 4.2x scaled corridor
     for (let km = kmStart; km <= kmEnd; km += stepKm) {
       if (isKmInBridge(km, routeKey)) continue;
       const s = sampleCorridor(km, rid);
@@ -1523,15 +1525,16 @@ export function buildBusCorridorScenery(params: {
     rid: DhakaRouteId,
     routeKey: 'shared' | DhakaRouteId,
   ) => {
-    const stepKm = 0.028; // ~4.5m fine step along straight & curved highway
+    const unitsPerKm = routeKey === 'shared' ? SHARED_UNITS_PER_KM : BRANCH_UNITS_PER_KM;
+    const stepKm = 0.015; // ~10m fine step along 4.2x scaled straight & curved highway
     for (const sideSign of [-1, 1] as const) {
       let km = kmStart;
       while (km <= kmEnd) {
-        if (km < 0.2 || km > 39.25) {
+        if (km < 0.05 || km > 39.8) {
           km += stepKm;
           continue;
         }
-        if (km > 31.42 && km < 32.55) {
+        if (km > 31.82 && km < 32.16) {
           km += stepKm;
           continue;
         }
@@ -1570,7 +1573,7 @@ export function buildBusCorridorScenery(params: {
             city2Slots.push({ prefab, x: bx, y: s.pos.y, z: bz, rotY: faceRotY + flipYaw, tintIdx, scaleX: sXZ, scaleY, scaleZ: sXZ });
             registerPlacedBuilding({ x: bx, z: bz, hw: w * 0.5, hd: d * 0.5, cos: cosF, sin: sinF });
             city2Counter++;
-            km += (w + 0.35) / 160;
+            km += (w + 1.1) / unitsPerKm;
             return true;
           }
           return false;
@@ -1582,7 +1585,7 @@ export function buildBusCorridorScenery(params: {
           const bz = s.pos.z + s.right.z * sideSign * (STD_SETBACK + curvePad);
           if (isFootprintClearForBuilding(bx, bz, cosF, sinF, STD_BD * 0.5 + 0.18, STD_BW * 0.5 + 0.22)) {
             emitStandardBuilding(bx, bz, s.pos.y, faceRotY, segAngle, hash);
-            km += (STD_BD + 0.6) / 160;
+            km += (STD_BD + 1.2) / unitsPerKm;
             placed = true;
           }
         }
@@ -1714,7 +1717,7 @@ export function buildBusCorridorScenery(params: {
 
   const collectCity2Props = (kmStart: number, kmEnd: number, rid: DhakaRouteId, routeKey: 'shared' | DhakaRouteId) => {
     let tIdx = 0;
-    for (let km = kmStart; km <= kmEnd; km += 0.22) {
+    for (let km = kmStart; km <= kmEnd; km += 0.11) {
       if (isKmBlockedByBridgeOrOverbridge(km, routeKey)) continue;
       const s = sampleCorridor(km, rid);
       const yaw = Math.atan2(s.tangent.x, s.tangent.z);
@@ -2166,7 +2169,7 @@ export function buildBusCorridorScenery(params: {
     rid: DhakaRouteId,
     routeKey: 'shared' | DhakaRouteId,
   ) => {
-    const stepKm = 0.04; // ~4.6m per chunk
+    const stepKm = 0.026; // ~17m per chunk along 4.2x scaled corridor
     const kmList: number[] = [];
     for (let km = kmStart; km <= kmEnd; km += stepKm) {
       kmList.push(km);
