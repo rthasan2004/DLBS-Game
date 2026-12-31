@@ -1,0 +1,151 @@
+name: Build Chrome-Free Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Prepare isolated Capacitor WebView shell
+        run: |
+          mkdir -p android-shell/www
+          echo '<!doctype html><html><body style="background:#0b1215"></body></html>' > android-shell/www/index.html
+          cat > android-shell/capacitor.config.json <<'EOF'
+          {
+            "appId": "com.dlbs.game",
+            "appName": "DLBS",
+            "webDir": "www",
+            "server": {
+              "url": "https://dlbs-game.rhusama2004.workers.dev",
+              "cleartext": false,
+              "allowNavigation": ["dlbs-game.rhusama2004.workers.dev"]
+            },
+            "android": {
+              "backgroundColor": "#0b1215"
+            }
+          }
+          EOF
+          cd android-shell
+          npm init -y
+          npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap add android
+
+      - name: Configure landscape, fullscreen, name, and app icons
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick > /dev/null
+          python3 - <<'PY'
+          import pathlib, re
+
+          # 1. Force landscape orientation on MainActivity
+          manifest_path = pathlib.Path("android-shell/android/app/src/main/AndroidManifest.xml")
+          manifest = manifest_path.read_text(encoding="utf-8")
+          if "android:screenOrientation" not in manifest:
+              manifest = re.sub(
+                  r'(<activity[^>]*android:name="\.MainActivity")',
+                  r'\1 android:screenOrientation="sensorLandscape"',
+                  manifest,
+                  count=1,
+              )
+          manifest_path.write_text(manifest, encoding="utf-8")
+
+          # 2. Ensure app label is DLBS
+          strings_path = pathlib.Path("android-shell/android/app/src/main/res/values/strings.xml")
+          if strings_path.exists():
+              s = strings_path.read_text(encoding="utf-8")
+              s = re.sub(r'<string name="app_name">.*?</string>', '<string name="app_name">DLBS</string>', s)
+              s = re.sub(r'<string name="title_activity_main">.*?</string>', '<string name="title_activity_main">DLBS</string>', s)
+              strings_path.write_text(s, encoding="utf-8")
+
+          # 3. Dark adaptive icon background
+          bg_path = pathlib.Path("android-shell/android/app/src/main/res/values/ic_launcher_background.xml")
+          if bg_path.exists():
+              bg_path.write_text(
+                  '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#0B1215</color>\n</resources>\n',
+                  encoding="utf-8",
+              )
+
+          # 4. Immersive sticky fullscreen in MainActivity.java
+          main_java = pathlib.Path("android-shell/android/app/src/main/java/com/dlbs/game/MainActivity.java")
+          main_java.write_text("""package com.dlbs.game;
+
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import androidx.core.view.WindowCompat;
+          import androidx.core.view.WindowInsetsCompat;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                  hideSystemBars();
+              }
+
+              @Override
+              public void onWindowFocusChanged(boolean hasFocus) {
+                  super.onWindowFocusChanged(hasFocus);
+                  if (hasFocus) {
+                      hideSystemBars();
+                  }
+              }
+
+              private void hideSystemBars() {
+                  WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+                  WindowInsetsControllerCompat controller =
+                      WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                  if (controller != null) {
+                      controller.setSystemBarsBehavior(
+                          WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                      );
+                      controller.hide(WindowInsetsCompat.Type.systemBars());
+                  }
+              }
+          }
+          """, encoding="utf-8")
+          PY
+
+          # 5. Generate Android launcher icons from public/pwa-512x512.png
+          SRC="public/pwa-512x512.png"
+          RES="android-shell/android/app/src/main/res"
+          for pair in "mdpi:48:108" "hdpi:72:162" "xhdpi:96:216" "xxhdpi:144:324" "xxxhdpi:192:432"; do
+            IFS=':' read -r dens sz fg <<< "$pair"
+            mkdir -p "$RES/mipmap-$dens"
+            convert "$SRC" -resize "${sz}x${sz}" "$RES/mipmap-$dens/ic_launcher.png"
+            convert "$SRC" -resize "${sz}x${sz}" \( +clone -threshold -1 -negate -fill white -draw "circle $((sz/2)),$((sz/2)) $((sz/2)),0" \) -alpha off -compose CopyOpacity -composite "$RES/mipmap-$dens/ic_launcher_round.png"
+            convert -size "${fg}x${fg}" xc:"#0B1215" \( "$SRC" -resize "$((fg*68/100))x$((fg*68/100))" \) -gravity center -composite "$RES/mipmap-$dens/ic_launcher_foreground.png"
+          done
+
+      - name: Build DLBS.apk
+        run: |
+          cd android-shell/android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../../DLBS.apk
+
+      - name: Upload DLBS.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DLBS-Android-APK
+          path: DLBS.apk
+          retention-days: 30

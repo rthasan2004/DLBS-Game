@@ -40,31 +40,32 @@ interface BusCity2PrefabSpec {
   height: number;
 }
 
+// Only solid, complete city.2.glb buildings (removed broken pillar-only/open-frame c2_bldg_4,5,6,7,11,13,14).
+// Weighted toward the 3 pristine 4-walled towers (c2_bldg_2, c2_bldg_10, c2_bldg_12);
+// partial-wall shells (c2_bldg_1, c2_bldg_3, c2_bldg_8, c2_bldg_9) receive a tight recessed solid backing core in mountCity2Pack.
+const BUS_CITY2_SOLID_IDS = new Set(['c2_bldg_2', 'c2_bldg_10', 'c2_bldg_12']);
+const BUS_CITY2_NEEDS_CORE_IDS = new Set(['c2_bldg_1', 'c2_bldg_3', 'c2_bldg_8', 'c2_bldg_9']);
+
 const BUS_CITY2_PREFABS: BusCity2PrefabSpec[] = [
+  { id: 'c2_bldg_2', width: 13.2, depth: 5.31, height: 17.45 },
+  { id: 'c2_bldg_10', width: 10.8, depth: 8.8, height: 12.8 },
+  { id: 'c2_bldg_12', width: 13.4, depth: 9.8, height: 24.5 },
   { id: 'c2_bldg_1', width: 11.8, depth: 6.54, height: 7.88 },
   { id: 'c2_bldg_2', width: 13.2, depth: 5.31, height: 17.45 },
-  { id: 'c2_bldg_3', width: 12.6, depth: 10.5, height: 10.11 },
-  { id: 'c2_bldg_4', width: 12.2, depth: 6.74, height: 22.0 },
-  { id: 'c2_bldg_5', width: 12.2, depth: 10.57, height: 19.5 },
-  { id: 'c2_bldg_6', width: 12.8, depth: 10.24, height: 22.86 },
-  { id: 'c2_bldg_7', width: 12.4, depth: 11.88, height: 20.5 },
   { id: 'c2_bldg_8', width: 11.5, depth: 6.62, height: 9.78 },
-  { id: 'c2_bldg_9', width: 12.6, depth: 10.6, height: 19.5 },
   { id: 'c2_bldg_10', width: 10.8, depth: 8.8, height: 12.8 },
-  { id: 'c2_bldg_11', width: 12.8, depth: 6.4, height: 9.6 },
+  { id: 'c2_bldg_3', width: 12.6, depth: 10.5, height: 10.11 },
   { id: 'c2_bldg_12', width: 13.4, depth: 9.8, height: 24.5 },
-  { id: 'c2_bldg_13', width: 13.0, depth: 10.2, height: 16.8 },
-  { id: 'c2_bldg_14', width: 12.4, depth: 9.8, height: 11.4 },
+  { id: 'c2_bldg_9', width: 12.6, depth: 10.6, height: 19.5 },
 ];
 
-// Compact city.2.glb fallbacks for tighter pockets & side-road corners
+// Compact solid city.2.glb fallbacks for tighter pockets & side-road corners
 const BUS_CITY2_COMPACT_PREFABS: BusCity2PrefabSpec[] = [
-  BUS_CITY2_PREFABS[0],  // c2_bldg_1 (11.8 x 6.54)
-  BUS_CITY2_PREFABS[1],  // c2_bldg_2 (13.2 x 5.31)
-  BUS_CITY2_PREFABS[3],  // c2_bldg_4 (12.2 x 6.74)
-  BUS_CITY2_PREFABS[7],  // c2_bldg_8 (11.5 x 6.62)
-  BUS_CITY2_PREFABS[9],  // c2_bldg_10 (10.8 x 8.8)
-  BUS_CITY2_PREFABS[10], // c2_bldg_11 (12.8 x 6.4)
+  { id: 'c2_bldg_2', width: 13.2, depth: 5.31, height: 17.45 },
+  { id: 'c2_bldg_10', width: 10.8, depth: 8.8, height: 12.8 },
+  { id: 'c2_bldg_1', width: 11.8, depth: 6.54, height: 7.88 },
+  { id: 'c2_bldg_8', width: 11.5, depth: 6.62, height: 9.78 },
+  { id: 'c2_bldg_12', width: 13.4, depth: 9.8, height: 24.5 },
 ];
 
 // Curated vibrant architectural color tints so highway buildings never look all the same color!
@@ -1564,18 +1565,19 @@ export function buildBusCorridorScenery(params: {
           const bz = s.pos.z + s.right.z * sideSign * cSetback;
           if (isFootprintClearForBuilding(bx, bz, cosF, sinF, w * 0.5 + 0.12, d * 0.5 + 0.16)) {
             const tintIdx = Math.floor(Math.abs(km * 11.7 + sideSign * 2.9 + city2Counter * 5)) % BUS_CITY2_TINTS.length;
-            const scaleY = (0.86 + ((city2Counter * 37) % 10) * 0.036) * (sXZ < 0.85 ? 0.92 : 1.0);
-            city2Slots.push({ prefab, x: bx, y: s.pos.y, z: bz, rotY: faceRotY, tintIdx, scaleX: sXZ, scaleY, scaleZ: sXZ });
+            const scaleY = (prefab.height > 18 ? 0.62 + ((city2Counter * 37) % 9) * 0.06 : 0.86 + ((city2Counter * 37) % 10) * 0.04) * (sXZ < 0.85 ? 0.94 : 1.0);
+            const flipYaw = BUS_CITY2_SOLID_IDS.has(prefab.id) && (city2Counter % 2 === 1) ? Math.PI : 0;
+            city2Slots.push({ prefab, x: bx, y: s.pos.y, z: bz, rotY: faceRotY + flipYaw, tintIdx, scaleX: sXZ, scaleY, scaleZ: sXZ });
             registerPlacedBuilding({ x: bx, z: bz, hw: w * 0.5, hd: d * 0.5, cos: cosF, sin: sinF });
             city2Counter++;
-            km += (w + 0.45) / 160;
+            km += (w + 0.35) / 160;
             return true;
           }
           return false;
         };
 
-        // Rare ~3% old procedural Bangladeshi building accent
-        if (curvature <= 0.32 && hash >= 0.97) {
+        // Rare ~1.5% old procedural Bangladeshi building accent
+        if (curvature <= 0.32 && hash >= 0.985) {
           const bx = s.pos.x + s.right.x * sideSign * (STD_SETBACK + curvePad);
           const bz = s.pos.z + s.right.z * sideSign * (STD_SETBACK + curvePad);
           if (isFootprintClearForBuilding(bx, bz, cosF, sinF, STD_BD * 0.5 + 0.18, STD_BW * 0.5 + 0.22)) {
@@ -1585,12 +1587,13 @@ export function buildBusCorridorScenery(params: {
           }
         }
 
-        // Primary ~97% colorful city.2.glb buildings (full size -> compact -> scaled pocket fit)
+        // Primary ~98.5% solid colorful city.2.glb buildings (full size -> compact -> scaled pocket fits)
         if (!placed) {
           placed =
             tryCity2(BUS_CITY2_PREFABS[city2Counter % BUS_CITY2_PREFABS.length], 1.0) ||
-            tryCity2(BUS_CITY2_COMPACT_PREFABS[city2Counter % BUS_CITY2_COMPACT_PREFABS.length], 0.94) ||
-            tryCity2(BUS_CITY2_COMPACT_PREFABS[(city2Counter + 2) % BUS_CITY2_COMPACT_PREFABS.length], 0.72);
+            tryCity2(BUS_CITY2_COMPACT_PREFABS[city2Counter % BUS_CITY2_COMPACT_PREFABS.length], 0.92) ||
+            tryCity2(BUS_CITY2_COMPACT_PREFABS[(city2Counter + 1) % BUS_CITY2_COMPACT_PREFABS.length], 0.78) ||
+            tryCity2(BUS_CITY2_COMPACT_PREFABS[(city2Counter + 2) % BUS_CITY2_COMPACT_PREFABS.length], 0.64);
         }
 
         if (!placed) {
@@ -1617,21 +1620,22 @@ export function buildBusCorridorScenery(params: {
       let d = 14;
       while (d < backRoadLen - 18) {
         const hash = Math.abs(Math.sin(d * 0.17 + sideSign * 3.1) * 43758.5453) % 1;
-        if (hash < 0.97) {
+        if (hash < 0.985) {
           const prefab = BUS_CITY2_PREFABS[city2Counter % BUS_CITY2_PREFABS.length];
           const cSetback = ROAD_HALF_WIDTH + SIDEWALK_TOTAL_W + 0.62 + prefab.depth * 0.5;
           const bx = startPt.x - startTan.x * d + startRight.x * sideSign * cSetback;
           const bz = startPt.z - startTan.z * d + startRight.z * sideSign * cSetback;
           if (isFootprintClearForBuilding(bx, bz, cosF, sinF, prefab.width * 0.5 + 0.14, prefab.depth * 0.5 + 0.18)) {
             const tintIdx = (city2Counter * 3 + (sideSign > 0 ? 1 : 4)) % BUS_CITY2_TINTS.length;
-            city2Slots.push({ prefab, x: bx, y: 0, z: bz, rotY: faceRotY, tintIdx, scaleX: 1.0, scaleY: 0.92 + (city2Counter % 5) * 0.05, scaleZ: 1.0 });
+            const flipYaw = BUS_CITY2_SOLID_IDS.has(prefab.id) && (city2Counter % 2 === 1) ? Math.PI : 0;
+            city2Slots.push({ prefab, x: bx, y: 0, z: bz, rotY: faceRotY + flipYaw, tintIdx, scaleX: 1.0, scaleY: prefab.height > 18 ? 0.68 + (city2Counter % 5) * 0.08 : 0.92 + (city2Counter % 5) * 0.05, scaleZ: 1.0 });
             registerPlacedBuilding({ x: bx, z: bz, hw: prefab.width * 0.5, hd: prefab.depth * 0.5, cos: cosF, sin: sinF });
             city2Counter++;
-            d += prefab.width + 0.5;
+            d += prefab.width + 0.4;
             continue;
           }
         }
-        if (hash >= 0.97) {
+        if (hash >= 0.985) {
           const bx = startPt.x - startTan.x * d + startRight.x * sideSign * STD_SETBACK;
           const bz = startPt.z - startTan.z * d + startRight.z * sideSign * STD_SETBACK;
           if (isFootprintClearForBuilding(bx, bz, cosF, sinF, STD_BD * 0.5 + 0.18, STD_BW * 0.5 + 0.22)) {
@@ -1675,14 +1679,15 @@ export function buildBusCorridorScenery(params: {
           return false;
         };
 
-        if (hash < 0.97 && (
+        if (hash < 0.985 && (
           trySideC2(BUS_CITY2_PREFABS[city2Counter % BUS_CITY2_PREFABS.length], 1.0) ||
           trySideC2(BUS_CITY2_COMPACT_PREFABS[city2Counter % BUS_CITY2_COMPACT_PREFABS.length], 0.88) ||
-          trySideC2(BUS_CITY2_COMPACT_PREFABS[(city2Counter + 1) % BUS_CITY2_COMPACT_PREFABS.length], 0.7)
+          trySideC2(BUS_CITY2_COMPACT_PREFABS[(city2Counter + 1) % BUS_CITY2_COMPACT_PREFABS.length], 0.72) ||
+          trySideC2(BUS_CITY2_COMPACT_PREFABS[(city2Counter + 2) % BUS_CITY2_COMPACT_PREFABS.length], 0.62)
         )) {
           continue;
         }
-        if (hash >= 0.97) {
+        if (hash >= 0.985) {
           const sbx = srp.mouthX + srp.outX * d + srp.perpX * flank * sideSmlOff;
           const sbz = srp.mouthZ + srp.outZ * d + srp.perpZ * flank * sideSmlOff;
           if (isFootprintClearForBuilding(sbx, sbz, cosF, sinF, SMALL_BD * 0.5 + 0.18, SMALL_BW * 0.5 + 0.22)) {
@@ -1861,6 +1866,35 @@ export function buildBusCorridorScenery(params: {
         disposableMats.push(instMat);
         chunkCollector.addColoredInst(mesh.geometry, instMat, items);
       });
+
+      // Seal partial-wall city.2.glb shells with a recessed textured solid inner core so zero walls look hollow or see-through
+      const coreItems: Array<{ matrix: THREE.Matrix4; color: number }> = [];
+      for (const slot of city2Slots) {
+        if (!BUS_CITY2_NEEDS_CORE_IDS.has(slot.prefab.id)) continue;
+        const cw = slot.prefab.width * slot.scaleX * 0.92;
+        const cd = slot.prefab.depth * slot.scaleZ * 0.90;
+        const ch = slot.prefab.height * slot.scaleY * 0.96;
+        tmpObj.position.set(slot.x, slot.y + ch * 0.5, slot.z);
+        tmpObj.rotation.set(0, slot.rotY, 0);
+        tmpObj.scale.set(cw, ch, cd);
+        tmpObj.updateMatrix();
+        const baseTint = BUS_CITY2_TINTS[slot.tintIdx % BUS_CITY2_TINTS.length];
+        const shadeColor = new THREE.Color(baseTint).multiplyScalar(0.82).getHex();
+        coreItems.push({ matrix: tmpObj.matrix.clone(), color: shadeColor });
+      }
+      if (coreItems.length > 0) {
+        const corePair = createTownUpperFacadePair('#cbd5e1', '#94a3b8', 4, 'cream');
+        const coreMat = new THREE.MeshStandardMaterial({
+          map: corePair.map,
+          emissive: 0xffd57e,
+          emissiveMap: corePair.emissiveMap,
+          emissiveIntensity: 0.35,
+          roughness: 0.86,
+        });
+        disposableMats.push(coreMat);
+        sceneryGlowMats.push(coreMat);
+        chunkCollector.addColoredInst(unitBoxGeo, coreMat, coreItems);
+      }
       onAsyncMounted?.();
     };
 

@@ -161,6 +161,25 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               {hud.networkMode === 'online' ? `অনলাইন ${hud.onlinePlayers}·+৩০%` : 'অফলাইন·সাশ্রয়'}
             </button>
           </div>
+
+          <div className="flex flex-wrap items-center gap-1 text-[10px] font-bold">
+            <div className="bg-[#0b1215]/82 border border-white/15 rounded px-1.5 py-0.5 flex items-baseline gap-1">
+              <span className="text-sm sm:text-base font-black font-mono-tabular text-[#dce84f] leading-none">{hud.speedKmh}</span>
+              <span className="text-[9px] text-slate-300">কিমি/ঘ</span>
+            </div>
+            <div className="bg-[#0b1215]/82 border border-white/15 rounded px-1.5 py-0.5 font-mono-tabular">
+              <span className="text-slate-400">জ্বা </span>
+              <span className={lowFuel ? 'text-red-400' : 'text-emerald-300'}>{fuelPct}%</span>
+            </div>
+            <div className="bg-[#0b1215]/82 border border-white/15 rounded px-1.5 py-0.5 font-mono-tabular">
+              <span className="text-slate-400">বডি </span>
+              <span className={hud.health < 40 ? 'text-red-400' : 'text-amber-300'}>{hud.health}%</span>
+            </div>
+            <div className="bg-[#0b1215]/82 border border-white/15 rounded px-1.5 py-0.5 font-mono-tabular">
+              <span className="text-slate-400">কাদা </span>
+              <span className="text-orange-300">{hud.mudLevel}%</span>
+            </div>
+          </div>
         </div>
 
         {/* Top-center: Time/Weather pill on desktop */}
@@ -387,81 +406,77 @@ export const GameHUD: React.FC<GameHUDProps> = ({
           )}
         </div>
 
-        {/* Center cluster: Speedometer, Fuel/Health/Mud, Switches & Horns */}
-        <div className="hidden sm:flex flex-col items-center gap-1.5 bg-[#0b1215]/88 border border-white/15 rounded-xl px-3.5 py-2.5 shadow-xl">
-          <div className="flex items-center gap-4">
-            <div className="text-center">
-              <span className="text-3xl font-black font-mono-tabular text-[#dce84f] leading-none">{hud.speedKmh}</span>
-              <span className="block text-[9px] text-slate-400">কিমি/ঘ</span>
-            </div>
-            <div className="grid grid-cols-3 gap-2 text-[10px]">
-              <div>
-                <span className="text-slate-400 block">জ্বালানি</span>
-                <span className={`font-mono-tabular font-bold ${lowFuel ? 'text-red-400' : 'text-emerald-300'}`}>
-                  {fuelPct}%
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-400 block">বডি</span>
-                <span className={`font-mono-tabular font-bold ${hud.health < 40 ? 'text-red-400' : 'text-amber-300'}`}>{hud.health}%</span>
-              </div>
-              <div>
-                <span className="text-slate-400 block">কাদা</span>
-                <span className="font-mono-tabular font-bold text-orange-300">{hud.mudLevel}%</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button onClick={() => onIndicator('left')} className={`px-2 py-1 rounded text-[10px] font-bold border ${hud.indicator === 'left' ? 'bg-amber-500 text-slate-950 border-amber-300' : 'bg-[#162329] text-slate-300 border-white/10'}`}>◀</button>
-            <button onClick={() => onIndicator('hazard')} className={`px-2 py-1 rounded text-[10px] font-bold border ${hud.indicator === 'hazard' ? 'bg-red-600 text-white border-red-300' : 'bg-[#162329] text-slate-300 border-white/10'}`}>হ্যাজার্ড</button>
-            <button onClick={() => onIndicator('right')} className={`px-2 py-1 rounded text-[10px] font-bold border ${hud.indicator === 'right' ? 'bg-amber-500 text-slate-950 border-amber-300' : 'bg-[#162329] text-slate-300 border-white/10'}`}>▶</button>
-            <button onClick={onCycleHeadlights} className={`px-2 py-1 rounded border text-[10px] font-bold flex items-center gap-1 ${hud.headlightsMode === 2 ? 'bg-yellow-300 text-slate-950 border-white shadow-[0_0_10px_#fde047]' : hud.headlightsMode === 1 ? 'bg-amber-500 text-slate-950 border-yellow-200' : 'bg-[#162329] text-slate-300 border-white/10'}`} title="লাইট">
-              <Lightbulb className="w-3.5 h-3.5" />
-              <span>{hud.headlightsMode === 2 ? 'হাই' : hud.headlightsMode === 1 ? 'লো' : 'লাইট'}</span>
-            </button>
-            <button onClick={onCycleWipers} className={`p-1.5 rounded border ${hud.wiperMode > 0 ? 'bg-sky-500 text-white border-sky-200' : 'bg-[#162329] text-slate-300 border-white/10'}`} title="ওয়াইপার">
-              {hud.isRaining ? <CloudRain className="w-3.5 h-3.5" /> : <Wind className="w-3.5 h-3.5" />}
-            </button>
-            <button onClick={onToggleDoors} className={`p-1.5 rounded border ${hud.doorsOpen ? 'bg-emerald-600 text-white border-emerald-300' : 'bg-[#162329] text-slate-300 border-white/10'}`} title="গেট">
-              {hud.doorsOpen ? <DoorOpen className="w-3.5 h-3.5" /> : <DoorClosed className="w-3.5 h-3.5" />}
-            </button>
-            <button onClick={onToggleEngine} className={`p-1.5 rounded border ${hud.engineOn ? 'bg-emerald-700 text-white border-emerald-400' : 'bg-red-900 text-red-200 border-red-400'}`} title="ইঞ্জিন">
-              <Power className="w-3.5 h-3.5" />
-            </button>
-            <button onClick={() => onHonk(false)} className="px-2 py-1 rounded bg-[#162329] border border-white/15 text-[10px] font-bold text-slate-200 flex items-center gap-1">
-              <Volume2 className="w-3 h-3" /> হর্ন
-            </button>
-            <button onClick={() => onHonk(true)} className="px-2 py-1 rounded bg-purple-700 border border-purple-400 text-[10px] font-bold text-white">
-              এয়ার হর্ন
-            </button>
-          </div>
+        {/* Bottom-edge standalone floating controls — NO giant dark enclosing box covering the bus or road */}
+        <div className="flex flex-wrap items-center justify-center gap-1 pb-0.5 max-w-[54vw] sm:max-w-[58vw]">
+          <button
+            onClick={() => onIndicator('left')}
+            className={`px-2 py-1 rounded-md text-[10px] font-bold border shadow-md backdrop-blur-[2px] ${hud.indicator === 'left' ? 'bg-amber-500 text-slate-950 border-amber-300' : 'bg-[#0b1215]/78 text-slate-200 border-white/20'}`}
+            title="বাম ইন্ডিকেটর"
+          >
+            ◀
+          </button>
+          <button
+            onClick={() => onIndicator('hazard')}
+            className={`px-2 py-1 rounded-md text-[10px] font-bold border shadow-md backdrop-blur-[2px] ${hud.indicator === 'hazard' ? 'bg-red-600 text-white border-red-300' : 'bg-[#0b1215]/78 text-slate-200 border-white/20'}`}
+            title="হ্যাজার্ড"
+          >
+            <span className="hidden sm:inline">হ্যাজার্ড</span>
+            <span className="sm:hidden">▲</span>
+          </button>
+          <button
+            onClick={() => onIndicator('right')}
+            className={`px-2 py-1 rounded-md text-[10px] font-bold border shadow-md backdrop-blur-[2px] ${hud.indicator === 'right' ? 'bg-amber-500 text-slate-950 border-amber-300' : 'bg-[#0b1215]/78 text-slate-200 border-white/20'}`}
+            title="ডান ইন্ডিকেটর"
+          >
+            ▶
+          </button>
+          <button
+            onClick={onCycleHeadlights}
+            className={`px-2 py-1 rounded-md border text-[10px] font-bold flex items-center gap-1 shadow-md backdrop-blur-[2px] ${hud.headlightsMode === 2 ? 'bg-yellow-300 text-slate-950 border-white shadow-[0_0_10px_#fde047]' : hud.headlightsMode === 1 ? 'bg-amber-500 text-slate-950 border-yellow-200' : 'bg-[#0b1215]/78 text-slate-200 border-white/20'}`}
+            title="লাইট"
+          >
+            <Lightbulb className="w-3.5 h-3.5" />
+            <span>{hud.headlightsMode === 2 ? 'হাই' : hud.headlightsMode === 1 ? 'লো' : 'লাইট'}</span>
+          </button>
+          <button
+            onClick={onCycleWipers}
+            className={`p-1.5 rounded-md border shadow-md backdrop-blur-[2px] ${hud.wiperMode > 0 ? 'bg-sky-500 text-white border-sky-200' : 'bg-[#0b1215]/78 text-slate-200 border-white/20'}`}
+            title="ওয়াইপার"
+          >
+            {hud.isRaining ? <CloudRain className="w-3.5 h-3.5" /> : <Wind className="w-3.5 h-3.5" />}
+          </button>
+          <button
+            onClick={onToggleDoors}
+            className={`px-1.5 py-1 rounded-md border text-[10px] font-bold flex items-center gap-1 shadow-md backdrop-blur-[2px] ${hud.doorsOpen ? 'bg-emerald-600 text-white border-emerald-300' : 'bg-[#0b1215]/78 text-slate-200 border-white/20'}`}
+            title="গেট"
+          >
+            {hud.doorsOpen ? <DoorOpen className="w-3.5 h-3.5" /> : <DoorClosed className="w-3.5 h-3.5" />}
+            <span className="hidden md:inline">{hud.doorsOpen ? 'গেট খোলা' : 'গেট'}</span>
+          </button>
+          <button
+            onClick={onToggleEngine}
+            className={`p-1.5 rounded-md border shadow-md backdrop-blur-[2px] ${hud.engineOn ? 'bg-emerald-700/90 text-white border-emerald-400' : 'bg-red-900/90 text-red-200 border-red-400'}`}
+            title="ইঞ্জিন"
+          >
+            <Power className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => onHonk(false)}
+            className="px-2 py-1 rounded-md bg-[#0b1215]/78 border border-white/20 text-[10px] font-bold text-slate-200 flex items-center gap-1 shadow-md backdrop-blur-[2px]"
+          >
+            <Volume2 className="w-3 h-3" />
+            <span className="hidden sm:inline">হর্ন</span>
+          </button>
+          <button
+            onClick={() => onHonk(true)}
+            className="px-2 py-1 rounded-md bg-purple-700/90 border border-purple-400 text-[10px] font-bold text-white shadow-md backdrop-blur-[2px]"
+          >
+            এয়ার হর্ন
+          </button>
         </div>
 
         {/* Right: Gear Selector + Handbrake + Brake & Gas Pedals */}
         <div className="flex flex-col items-end gap-1.5">
-          {/* Mobile quick headlight, door & horn row */}
-          <div className="flex sm:hidden items-center gap-1">
-            <button
-              onClick={onCycleHeadlights}
-              className={`px-2 py-1 rounded text-[10px] font-bold border flex items-center gap-1 ${
-                hud.headlightsMode === 2
-                  ? 'bg-yellow-300 border-white text-slate-950 shadow-[0_0_10px_#fde047]'
-                  : hud.headlightsMode === 1
-                    ? 'bg-amber-500 border-yellow-200 text-slate-950'
-                    : 'bg-[#0b1215]/90 border-white/20 text-amber-200'
-              }`}
-            >
-              <Lightbulb className="w-3 h-3" />
-              <span>{hud.headlightsMode === 2 ? 'হাই' : hud.headlightsMode === 1 ? 'লো' : 'লাইট'}</span>
-            </button>
-            <button onClick={onToggleDoors} className={`px-2 py-1 rounded text-[10px] font-bold border ${hud.doorsOpen ? 'bg-emerald-600 border-emerald-300 text-white' : 'bg-[#0b1215]/90 border-white/15 text-slate-200'}`}>
-              {hud.doorsOpen ? 'গেট বন্ধ' : 'গেট খুলুন'}
-            </button>
-            <button onClick={() => onHonk(true)} className="px-2 py-1 rounded bg-purple-700 border border-purple-400 text-[10px] font-bold text-white">
-              হর্ন
-            </button>
-          </div>
 
           <div className="flex items-end gap-2">
             {/* Gear shifter (Auto D/N/R or Manual R/N/1-5) */}

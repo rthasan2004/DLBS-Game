@@ -2505,30 +2505,79 @@ export class DLBSEngine {
       v.wheels.forEach((w) => (w.rotation.x += (v.speedMs * dt) / 0.42));
       v.brakeMat.emissiveIntensity = v.braking ? 2.0 : 0.18;
 
-      // Solid collision response against player bus — NEVER fine a stopped/boarding player!
-      if (distP < 3.4 + v.length * 0.3 && this.started && !this.paused && !this.garageMode) {
-        const playerSpeedKmh = Math.abs(this.playerSpeedMs * 3.6);
-        const nx = dxP / Math.max(0.01, distP);
-        const nz = dzP / Math.max(0.01, distP);
-        if (playerSpeedKmh < 8) {
-          // Player is stopped/boarding passengers: push AI gently back and NEVER punish player!
-          v.speedMs = 0;
-          v.braking = true;
-          v.km -= dirSign * 0.015;
-          if (v.hornCooldown <= 0) {
-            v.hornCooldown = 3.5;
-            this.audio.playAiHorn(0.6);
+      // Exact 2D OBB (SAT) collision matching real rendered bodies — clear gaps ALWAYS let the bus pass!
+      if (this.started && !this.paused && !this.garageMode && distP < 12.5) {
+        const pFx = Math.sin(this.playerHeading);
+        const pFz = Math.cos(this.playerHeading);
+        const pRx = pFz;
+        const pRz = -pFx;
+        const pHL = 4.95;
+        const pHW = 1.18;
+
+        const vRx = fz;
+        const vRz = -fx;
+        const vHL = Math.max(0.85, v.length * 0.46);
+        const vHW = Math.max(0.42, (v.width || 1.8) * 0.46);
+
+        let minOverlap = Infinity;
+        let mtvX = 0;
+        let mtvZ = 0;
+        let separated = false;
+
+        const testAxis = (ax: number, az: number) => {
+          const proj = dxP * ax + dzP * az;
+          const dist = Math.abs(proj);
+          const rP = pHL * Math.abs(pFx * ax + pFz * az) + pHW * Math.abs(pRx * ax + pRz * az);
+          const rV = vHL * Math.abs(fx * ax + fz * az) + vHW * Math.abs(vRx * ax + vRz * az);
+          const overlap = rP + rV - dist;
+          if (overlap <= 0) {
+            separated = true;
+            return;
           }
-        } else {
-          this.playerPos.x += nx * 0.42;
-          this.playerPos.z += nz * 0.42;
-          const impact = Math.abs(this.playerSpeedMs - v.speedMs * (v.direction === this.direction ? 1 : -1));
-          this.playerSpeedMs *= 0.42;
-          if (impact > 5.0 && this.collisionCooldown <= 0) {
-            this.collisionCooldown = 3.5;
-            this.audio.playCollision(Math.min(1, impact / 18));
-            this.save.health = Math.max(15, this.save.health - Math.round(impact * 0.65));
-            this.addPoliceCase('গাড়ির সাথে সংঘর্ষ', 100);
+          if (overlap < minOverlap) {
+            minOverlap = overlap;
+            const sign = proj >= 0 ? 1 : -1;
+            mtvX = ax * sign;
+            mtvZ = az * sign;
+          }
+        };
+
+        testAxis(pFx, pFz);
+        if (!separated) testAxis(pRx, pRz);
+        if (!separated) testAxis(fx, fz);
+        if (!separated) testAxis(vRx, vRz);
+
+        if (!separated && minOverlap > 0.02) {
+          const playerSpeedKmh = Math.abs(this.playerSpeedMs * 3.6);
+          if (playerSpeedKmh < 8) {
+            // Player is stopped/boarding passengers: push AI gently back and NEVER punish player!
+            v.speedMs = 0;
+            v.braking = true;
+            v.km -= dirSign * 0.012;
+            if (v.hornCooldown <= 0) {
+              v.hornCooldown = 3.5;
+              this.audio.playAiHorn(0.6);
+            }
+          } else {
+            const push = Math.min(minOverlap + 0.03, 0.9);
+            this.playerPos.x += mtvX * push;
+            this.playerPos.z += mtvZ * push;
+            const isSideScrape = Math.abs(mtvX * pRx + mtvZ * pRz) > 0.7;
+            const relSpeed = Math.abs(this.playerSpeedMs - v.speedMs * (v.direction === this.direction ? 1 : -1));
+            if (isSideScrape) {
+              // Real contact on the side: prevent passing through, gentle scrape slowdown without stopping dead
+              this.playerSpeedMs *= 0.88;
+            } else {
+              this.playerSpeedMs *= 0.42;
+            }
+            if ((!isSideScrape && relSpeed > 5.5) || relSpeed > 11.0) {
+              if (this.collisionCooldown <= 0) {
+                this.collisionCooldown = 3.5;
+                this.audio.playCollision(Math.min(1, relSpeed / 18));
+                this.save.health = Math.max(15, this.save.health - Math.round(relSpeed * 0.55));
+                this.addPoliceCase('গাড়ির সাথে সংঘর্ষ', 100);
+              }
+            }
           }
         }
       }
