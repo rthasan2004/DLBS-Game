@@ -11,7 +11,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -22,11 +22,31 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Prepare Android SDK & licenses
+        shell: bash
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Using Android SDK at: $SDK_DIR"
+          if [ ! -d "$SDK_DIR" ]; then
+            echo "ERROR: Android SDK directory not found at $SDK_DIR"
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" > /dev/null 2>&1 || true
+          else
+            echo "sdkmanager not found at $SDKMANAGER; using preinstalled SDK packages."
+            ls -la "$SDK_DIR/platforms" "$SDK_DIR/build-tools" || true
+          fi
 
       - name: Prepare isolated Capacitor WebView shell
+        shell: bash
         run: |
+          set -euo pipefail
+          rm -rf android-shell
           mkdir -p android-shell/www
           echo '<!doctype html><html><body style="background:#0b1215"></body></html>' > android-shell/www/index.html
           cat > android-shell/capacitor.config.json <<'EOF'
@@ -48,12 +68,15 @@ jobs:
           npm init -y
           npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
           npx cap add android
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 
       - name: Configure landscape, fullscreen, name, and app icons
+        shell: bash
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick > /dev/null
+          set -euo pipefail
+          python3 -m pip install --quiet pillow || true
           python3 - <<'PY'
-          import pathlib, re
+          import pathlib, re, textwrap, subprocess, sys
 
           # 1. Force landscape orientation on MainActivity
           manifest_path = pathlib.Path("android-shell/android/app/src/main/AndroidManifest.xml")
@@ -85,63 +108,98 @@ jobs:
 
           # 4. Immersive sticky fullscreen in MainActivity.java
           main_java = pathlib.Path("android-shell/android/app/src/main/java/com/dlbs/game/MainActivity.java")
-          main_java.write_text("""package com.dlbs.game;
+          main_java.parent.mkdir(parents=True, exist_ok=True)
+          main_java.write_text(textwrap.dedent("""\
+              package com.dlbs.game;
 
-          import android.os.Bundle;
-          import android.view.WindowManager;
-          import androidx.core.view.WindowCompat;
-          import androidx.core.view.WindowInsetsCompat;
-          import androidx.core.view.WindowInsetsControllerCompat;
-          import com.getcapacitor.BridgeActivity;
+              import android.os.Bundle;
+              import android.view.WindowManager;
+              import androidx.core.view.WindowCompat;
+              import androidx.core.view.WindowInsetsCompat;
+              import androidx.core.view.WindowInsetsControllerCompat;
+              import com.getcapacitor.BridgeActivity;
 
-          public class MainActivity extends BridgeActivity {
-              @Override
-              public void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                  hideSystemBars();
-              }
-
-              @Override
-              public void onWindowFocusChanged(boolean hasFocus) {
-                  super.onWindowFocusChanged(hasFocus);
-                  if (hasFocus) {
+              public class MainActivity extends BridgeActivity {
+                  @Override
+                  public void onCreate(Bundle savedInstanceState) {
+                      super.onCreate(savedInstanceState);
+                      getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                       hideSystemBars();
                   }
-              }
 
-              private void hideSystemBars() {
-                  WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-                  WindowInsetsControllerCompat controller =
-                      WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-                  if (controller != null) {
-                      controller.setSystemBarsBehavior(
-                          WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                      );
-                      controller.hide(WindowInsetsCompat.Type.systemBars());
+                  @Override
+                  public void onWindowFocusChanged(boolean hasFocus) {
+                      super.onWindowFocusChanged(hasFocus);
+                      if (hasFocus) {
+                          hideSystemBars();
+                      }
+                  }
+
+                  private void hideSystemBars() {
+                      WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+                      WindowInsetsControllerCompat controller =
+                          WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+                      if (controller != null) {
+                          controller.setSystemBarsBehavior(
+                              WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                          );
+                          controller.hide(WindowInsetsCompat.Type.systemBars());
+                      }
                   }
               }
-          }
-          """, encoding="utf-8")
+          """), encoding="utf-8")
+
+          # 5. Generate Android launcher icons from public/pwa-512x512.png using Pillow (no apt-get needed!)
+          src_path = pathlib.Path("public/pwa-512x512.png")
+          if not src_path.exists():
+              print(f"ERROR: Icon not found at {src_path}", file=sys.stderr)
+              sys.exit(1)
+
+          try:
+              from PIL import Image, ImageDraw
+          except ImportError:
+              subprocess.check_call([sys.executable, "-m", "pip", "install", "--break-system-packages", "--quiet", "pillow"])
+              from PIL import Image, ImageDraw
+
+          src = Image.open(src_path).convert("RGBA")
+          res_dir = pathlib.Path("android-shell/android/app/src/main/res")
+          specs = [
+              ("mdpi", 48, 108),
+              ("hdpi", 72, 162),
+              ("xhdpi", 96, 216),
+              ("xxhdpi", 144, 324),
+              ("xxxhdpi", 192, 432),
+          ]
+          for dens, sz, fg in specs:
+              out = res_dir / f"mipmap-{dens}"
+              out.mkdir(parents=True, exist_ok=True)
+              icon = src.resize((sz, sz), Image.LANCZOS)
+              icon.save(out / "ic_launcher.png")
+
+              mask = Image.new("L", (sz, sz), 0)
+              ImageDraw.Draw(mask).ellipse((0, 0, sz - 1, sz - 1), fill=255)
+              rnd = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+              rnd.paste(icon, (0, 0), mask)
+              rnd.save(out / "ic_launcher_round.png")
+
+              fg_img = Image.new("RGBA", (fg, fg), (11, 18, 21, 255))
+              inner_sz = int(fg * 0.68)
+              inner = src.resize((inner_sz, inner_sz), Image.LANCZOS)
+              pos = ((fg - inner_sz) // 2, (fg - inner_sz) // 2)
+              fg_img.paste(inner, pos, inner)
+              fg_img.save(out / "ic_launcher_foreground.png")
+          print("Icons, orientation, and fullscreen MainActivity configured successfully.")
           PY
 
-          # 5. Generate Android launcher icons from public/pwa-512x512.png
-          SRC="public/pwa-512x512.png"
-          RES="android-shell/android/app/src/main/res"
-          for pair in "mdpi:48:108" "hdpi:72:162" "xhdpi:96:216" "xxhdpi:144:324" "xxxhdpi:192:432"; do
-            IFS=':' read -r dens sz fg <<< "$pair"
-            mkdir -p "$RES/mipmap-$dens"
-            convert "$SRC" -resize "${sz}x${sz}" "$RES/mipmap-$dens/ic_launcher.png"
-            convert "$SRC" -resize "${sz}x${sz}" \( +clone -threshold -1 -negate -fill white -draw "circle $((sz/2)),$((sz/2)) $((sz/2)),0" \) -alpha off -compose CopyOpacity -composite "$RES/mipmap-$dens/ic_launcher_round.png"
-            convert -size "${fg}x${fg}" xc:"#0B1215" \( "$SRC" -resize "$((fg*68/100))x$((fg*68/100))" \) -gravity center -composite "$RES/mipmap-$dens/ic_launcher_foreground.png"
-          done
-
       - name: Build DLBS.apk
+        shell: bash
         run: |
+          set -euo pipefail
           cd android-shell/android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk ../../DLBS.apk
+          ls -lh ../../DLBS.apk
 
       - name: Upload DLBS.apk artifact
         uses: actions/upload-artifact@v4
