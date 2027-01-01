@@ -123,6 +123,7 @@ export interface RickshawHudSnapshot {
     timeLeft: number;
     x: number;
     z: number;
+    heading: number;
   };
   slapBurst: boolean;
   fleeingPassenger: null | {
@@ -567,6 +568,7 @@ export class DhamraiRickshawEngine {
   private nextVoiceRoundRobin = 0;
   private lowBatteryWarned = false;
   private rajuCooldown = 28;
+  private sessionEarnedCash = 0;
   private slapBurstTimer = 0;
   private kalaRajuState: null | {
     phase: 'overtaking' | 'blocking' | 'slapping' | 'fleeing' | 'knocked';
@@ -4762,6 +4764,7 @@ export class DhamraiRickshawEngine {
     }
     persistDailyGoalState(this.dailyGoals);
     if (bonusTotal > 0) {
+      this.sessionEarnedCash += bonusTotal;
       this.save = {
         ...this.save,
         cash: this.save.cash + bonusTotal,
@@ -4837,7 +4840,7 @@ export class DhamraiRickshawEngine {
   }
 
   private spawnKalaRaju(): void {
-    if (this.kalaRajuState || this.fleeingPassengerState) return;
+    if (this.kalaRajuState || this.fleeingPassengerState || this.sessionEarnedCash < 200 || this.save.cash < 200) return;
     const rig = buildKalaRajuActor();
     const bike = buildKalaRajuMotorbike();
     const fx = Math.sin(this.heading);
@@ -5831,11 +5834,12 @@ export class DhamraiRickshawEngine {
       }
     }
 
+    const canRajuAmbush = this.sessionEarnedCash >= 200 && this.save.cash >= 200;
     if (this.activePoleCharge) {
       this.poleChargeDuration += dt;
       const poleTrigger = this.networkMode === 'offline' ? 4.5 : 1.8;
-      // Kala Raju loves ambushing players who are distracted charging at a pole!
-      if (!this.kalaRajuState && this.poleChargeDuration > poleTrigger && this.rajuCooldown <= 0) {
+      // Kala Raju loves ambushing players who are distracted charging at a pole once they carry rich earnings!
+      if (canRajuAmbush && !this.kalaRajuState && this.poleChargeDuration > poleTrigger && this.rajuCooldown <= 0) {
         this.spawnKalaRaju();
       }
       const nearSpot = this.findNearestChargingSpot();
@@ -5856,7 +5860,7 @@ export class DhamraiRickshawEngine {
     } else {
       this.poleChargeDuration = 0;
       const rajuChance = this.networkMode === 'offline' ? 0.045 : 0.09;
-      if (!this.kalaRajuState && !this.fleeingPassengerState && this.rajuCooldown <= 0 && Math.abs(this.speed) < 7.5 && Math.random() < dt * rajuChance) {
+      if (canRajuAmbush && !this.kalaRajuState && !this.fleeingPassengerState && this.rajuCooldown <= 0 && Math.abs(this.speed) < 7.5 && Math.random() < dt * rajuChance) {
         this.spawnKalaRaju();
       }
     }
@@ -6117,6 +6121,7 @@ export class DhamraiRickshawEngine {
             this.transitions.push({ rig: walker, start: startPos.clone(), end: endPos, progress: -pIdx * 0.1 });
           }
 
+          this.sessionEarnedCash += earned;
           this.save = {
             ...this.save,
             cash: this.save.cash + earned,
@@ -6147,6 +6152,7 @@ export class DhamraiRickshawEngine {
       const triggerKnockdown = (msg: string) => {
         const back = kr.stolenAmount;
         if (back > 0) {
+          this.sessionEarnedCash += back;
           this.save = { ...this.save, cash: this.save.cash + back };
           this.onSave(this.save);
         }
@@ -6202,7 +6208,7 @@ export class DhamraiRickshawEngine {
         const toTx = targetX - kr.bikeX;
         const toTz = targetZ - kr.bikeZ;
         const dT = Math.hypot(toTx, toTz);
-        const overtakeSpd = Math.max(absSpd + 11.5, 17.5);
+        const overtakeSpd = Math.max(absSpd + 4.5, 10.5);
 
         if (dT < 2.25) {
           kr.phase = 'slapping';
@@ -6252,22 +6258,24 @@ export class DhamraiRickshawEngine {
           kr.bike.wheels.forEach((w) => (w.rotation.x += (matchSpd * dt) / 0.34));
 
           // Reach arm sideways from bike toward the rickshaw driver!
-          const reachProg = Math.min(1, kr.phaseTimer / 0.5);
+          const reachProg = Math.min(1, kr.phaseTimer / 0.8);
           const reachArm = kr.slapSide > 0 ? kr.bike.riderRightArm : kr.bike.riderLeftArm;
           reachArm.rotation.set(-0.95 - reachProg * 0.55, 0, -kr.slapSide * reachProg * 1.38);
 
-          if (kr.phaseTimer >= 0.55) {
-            // Guaranteed SLAP! ("ঠাস!") — sound + screen shake + red flash + steal cash + IMMEDIATELY flee on road graph!
-            const stolen = Math.min(this.save.cash, Math.max(0, Math.min(180, Math.round(this.save.cash * 0.16) || 50)));
+          if (kr.phaseTimer >= 0.85) {
+            // SLAP! ("ঠাস!") — sound + screen shake + red flash + steal 25% of session earnings (৳40–৳140) + flee!
+            const rawSteal = Math.round(this.sessionEarnedCash * 0.25);
+            const stolen = Math.min(this.save.cash, this.sessionEarnedCash, Math.max(40, Math.min(140, rawSteal)));
             kr.stolenAmount = stolen;
             if (stolen > 0) {
+              this.sessionEarnedCash = Math.max(0, this.sessionEarnedCash - stolen);
               this.save = { ...this.save, cash: Math.max(0, this.save.cash - stolen) };
               this.onSave(this.save);
             }
             this.slapBurstTimer = 0.95;
-            this.bumpShakeTimer = 0.78;
-            this.redFlashTimer = 0.55;
-            this.speed *= 0.2;
+            this.bumpShakeTimer = 0.72;
+            this.redFlashTimer = 0.5;
+            this.speed *= 0.45;
             this.playSlapSound();
 
             // Snap cleanly onto the road graph fleeing AHEAD in front of the player!
@@ -6284,10 +6292,10 @@ export class DhamraiRickshawEngine {
             kr.slapAnimTimer = 0.32;
             kr.phase = 'fleeing';
             kr.phaseTimer = 0; // Brief escape grace before player can ram & break bike
-            kr.timeLeft = 24;
+            kr.timeLeft = 30;
             kr.x = kr.bikeX;
             kr.z = kr.bikeZ;
-            this.showToast(`ঠাস! কালা রাজু চড় মেরে ৳${stolen} নিয়ে সামনে পালাচ্ছে! দেরি করলেই পালিয়ে যাবে — "টান" দিন!`, 4.8);
+            this.showToast(`ঠাস! কালা রাজু চড় মেরে ৳${stolen} নিয়ে পালাচ্ছে! ধাক্কা দিয়ে টাকা ফেরত নিন!`, 4.8);
           }
         }
         kr.x = kr.bikeX;
@@ -6309,12 +6317,10 @@ export class DhamraiRickshawEngine {
           this.kalaRajuState = null;
           this.showToast(`কালা রাজু বাইকে ৳${lost} নিয়ে পালিয়ে গেছে!`, 4.2);
         } else {
-          // STRICTLY follow the TOWN_ROADS road graph — NEVER cross fields, footpaths, buildings, or walls!
-          // High-speed bike escape: 1.36x player's normal max speed (only immediate "টান" boost at 1.48x can catch him!)
-          // Keeps strong corner speed (0.86x) so any delay lets him pull away quickly!
-          const baseFleeSpd = (tierSpec.maxSpeedKmh / 3.6) * 1.36;
+          // STRICTLY follow the TOWN_ROADS road graph — balanced chase speed (1.06x base speed, 0.78x corners) so players can catch him!
+          const baseFleeSpd = (tierSpec.maxSpeedKmh / 3.6) * 1.06;
           const nearCorner = this.isInsideJunction(kr.bikeX, kr.bikeZ, 14) || kr.graphT < 0.16 || kr.graphT > 0.84;
-          const fleeSpd = nearCorner ? baseFleeSpd * 0.86 : baseFleeSpd;
+          const fleeSpd = nearCorner ? baseFleeSpd * 0.78 : baseFleeSpd;
           const edge = this.roadEdges[kr.graphEdgeId];
           if (edge) {
             kr.graphT += (fleeSpd * dt * kr.graphDir) / Math.max(1, edge.len);
@@ -6381,6 +6387,7 @@ export class DhamraiRickshawEngine {
         const fare = fp.fare;
         this.scene.remove(fp.rig.group);
         this.fleeingPassengerState = null;
+        this.sessionEarnedCash += fare;
         this.save = {
           ...this.save,
           cash: this.save.cash + fare,
@@ -6526,6 +6533,7 @@ export class DhamraiRickshawEngine {
         this.towingState = null;
 
         const towPay = this.networkMode === 'online' ? 130 : 100;
+        this.sessionEarnedCash += towPay;
         this.save = {
           ...this.save,
           cash: this.save.cash + towPay,
@@ -6687,6 +6695,7 @@ export class DhamraiRickshawEngine {
             timeLeft: Math.ceil(this.kalaRajuState.timeLeft),
             x: this.kalaRajuState.x,
             z: this.kalaRajuState.z,
+            heading: this.kalaRajuState.bikeHeading,
           }
         : null,
       slapBurst: this.slapBurstTimer > 0,

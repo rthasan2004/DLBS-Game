@@ -336,6 +336,12 @@ export function App() {
           }}
           onTogglePause={() => engineRef.current?.setPaused(!hud.paused)}
           onOpenGarage={openGarage}
+          onBackToMenu={() => {
+            setShowGarage(false);
+            setShowPump(false);
+            setShowConductorAudio(false);
+            setMode('menu');
+          }}
           onWeatherChange={(p) => engineRef.current?.setWeatherPreset(p)}
           onToggleNetworkMode={() =>
             handleChangeNetworkMode(networkMode === 'online' ? 'offline' : 'online')

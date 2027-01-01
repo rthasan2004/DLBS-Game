@@ -11,6 +11,7 @@ import {
   DoorOpen,
   Droplets,
   Fuel,
+  Home,
   Lightbulb,
   Mic,
   Moon,
@@ -58,6 +59,7 @@ interface GameHUDProps {
   onWashBus: () => void;
   onTogglePause: () => void;
   onOpenGarage: () => void;
+  onBackToMenu: () => void;
   onWeatherChange: (p: WeatherPreset) => void;
   onToggleNetworkMode?: () => void;
   onOpenConductorAudio?: () => void;
@@ -102,6 +104,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   onWashBus,
   onTogglePause,
   onOpenGarage,
+  onBackToMenu,
   onWeatherChange,
   onToggleNetworkMode,
   onOpenConductorAudio,
@@ -253,6 +256,15 @@ export const GameHUD: React.FC<GameHUDProps> = ({
                 <Mic className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
             )}
+            <button
+              type="button"
+              onClick={onBackToMenu}
+              className="px-2 py-1.5 rounded-lg bg-[#0b1215]/90 border border-white/20 text-white text-[10px] sm:text-xs font-bold flex items-center gap-1 hover:bg-[#1e293b]"
+              title="মেনু / গ্যারেজ"
+            >
+              <Home className="w-3.5 h-3.5 text-[#dce84f]" />
+              <span>মেনু</span>
+            </button>
             <button onClick={onOpenGarage} className="p-1.5 sm:p-2 rounded-lg bg-[#0b1215]/90 border border-white/15 text-[#dce84f] hover:bg-slate-800" title="গ্যারেজ">
               <Settings2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             </button>

@@ -245,15 +245,39 @@ export const RickshawHUD: React.FC<RickshawHUDProps> = ({
       ctx.stroke();
     }
 
-    // Kala Raju & fleeing passenger chase pins
+    // Kala Raju & fleeing passenger chase pins (with live directional heading arrow!)
     if (hud.kalaRaju) {
+      const rDot = mapFullView ? 28 : 19;
+      ctx.save();
+      ctx.translate(hud.kalaRaju.x, hud.kalaRaju.z);
+      // Red dot with glowing ring
       ctx.fillStyle = '#ef4444';
       ctx.beginPath();
-      ctx.arc(hud.kalaRaju.x, hud.kalaRaju.z, mapFullView ? 26 : 17, 0, Math.PI * 2);
+      ctx.arc(0, 0, rDot, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = '#fef08a';
-      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = mapFullView ? 7 : 4.5;
       ctx.stroke();
+
+      // Forward direction arrow showing where Kala Raju is going
+      const dirX = Math.sin(hud.kalaRaju.heading);
+      const dirZ = Math.cos(hud.kalaRaju.heading);
+      const tipDist = rDot * 2.15;
+      const baseDist = rDot * 1.1;
+      const sideW = rDot * 0.72;
+      const perpX = -dirZ;
+      const perpZ = dirX;
+      ctx.fillStyle = '#fef08a';
+      ctx.strokeStyle = '#991b1b';
+      ctx.lineWidth = mapFullView ? 4 : 2.5;
+      ctx.beginPath();
+      ctx.moveTo(dirX * tipDist, dirZ * tipDist);
+      ctx.lineTo(dirX * baseDist + perpX * sideW, dirZ * baseDist + perpZ * sideW);
+      ctx.lineTo(dirX * baseDist - perpX * sideW, dirZ * baseDist - perpZ * sideW);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
     if (hud.fleeingPassenger) {
       ctx.fillStyle = '#facc15';
@@ -277,6 +301,41 @@ export const RickshawHUD: React.FC<RickshawHUDProps> = ({
     }
 
     ctx.restore();
+
+    // Edge-clamped red tracker dot + direction arrow when Kala Raju goes off the zoomed GPS minimap!
+    if (hud.kalaRaju && !mapFullView) {
+      const dx = hud.kalaRaju.x - hud.playerX;
+      const dz = hud.kalaRaju.z - hud.playerZ;
+      const rot = hud.playerHeading - Math.PI;
+      const cosR = Math.cos(rot);
+      const sinR = Math.sin(rot);
+      const sx = W * 0.5 + (dx * cosR - dz * sinR) * gpsScale;
+      const sy = H * 0.58 + (dx * sinR + dz * cosR) * gpsScale;
+      const padEdge = 8;
+      if (sx < padEdge || sx > W - padEdge || sy < padEdge || sy > H - padEdge) {
+        const cx = Math.max(padEdge, Math.min(W - padEdge, sx));
+        const cy = Math.max(padEdge, Math.min(H - padEdge, sy));
+        const ang = Math.atan2(sy - H * 0.58, sx - W * 0.5);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(0, 0, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.rotate(ang);
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(10, 0);
+        ctx.lineTo(4.5, -3.5);
+        ctx.lineTo(4.5, 3.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
 
     // Player rickshaw arrow (fixed pointing UP in GPS mode, or positioned & rotated in full overview)
     ctx.save();
