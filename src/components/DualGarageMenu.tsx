@@ -347,8 +347,11 @@ export const DualGarageMenu: React.FC<DualGarageMenuProps> = ({
               {networkMode === 'online' ? <Trophy className="w-3 h-3 text-[#dce84f]" /> : <Sparkles className="w-3 h-3 text-amber-300" />}
               <span>{networkMode === 'online' ? `অনলাইন: ${onlinePlayers} · +৩০%` : 'অফলাইন সুবিধা'}</span>
             </button>
-            <div className="bg-[#0b1215]/90 border border-[#dce84f]/40 rounded-lg px-2.5 py-1 font-mono-tabular text-[#dce84f]">
-              ৳{save.cash.toLocaleString()}
+            <div className="bg-[#0b1215]/90 border border-[#dce84f]/40 rounded-lg px-2 py-1 font-mono-tabular text-[#dce84f] text-[11px] sm:text-xs font-bold">
+              বাস ৳{save.cash.toLocaleString()}
+            </div>
+            <div className="bg-[#0b1215]/90 border border-emerald-400/45 rounded-lg px-2 py-1 font-mono-tabular text-emerald-300 text-[11px] sm:text-xs font-bold">
+              রিকশা ৳{rickCustom.cash.toLocaleString()}
             </div>
           </div>
 

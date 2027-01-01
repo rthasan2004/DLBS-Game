@@ -68,7 +68,7 @@ import {
 import { getBatterySpec } from './rickshawCatalog';
 import { preloadCustomBicycleGlbs, preloadCustomCarGlb, preloadRedMotorcycleGlb } from './models';
 import { RICKSHAW_TIERS, type RickshawCustomState } from '../components/RickshawGarageModal';
-import type { PlayerSaveState, PlayNetworkMode, RemotePlayerState } from './types';
+import type { PlayNetworkMode, RemotePlayerState } from './types';
 
 export type RickshawWeatherPreset = 'morning' | 'day' | 'sunset' | 'dawn_fog' | 'overcast' | 'rain' | 'night';
 export type RickshawCameraMode = 'chase' | 'cockpit' | 'wide';
@@ -507,9 +507,9 @@ function getStopPersona(stop: TownStop): BengaliPersona | undefined {
 
 export class DhamraiRickshawEngine {
   private container: HTMLElement;
-  private save: PlayerSaveState;
+  private driverName: string;
   private custom: RickshawCustomState;
-  private onSave: (next: PlayerSaveState) => void;
+  private onCustomSave: (next: RickshawCustomState) => void;
   private onHud: (snap: RickshawHudSnapshot) => void;
 
   private renderer: THREE.WebGLRenderer;
@@ -568,7 +568,6 @@ export class DhamraiRickshawEngine {
   private nextVoiceRoundRobin = 0;
   private lowBatteryWarned = false;
   private rajuCooldown = 28;
-  private sessionEarnedCash = 0;
   private slapBurstTimer = 0;
   private kalaRajuState: null | {
     phase: 'overtaking' | 'blocking' | 'slapping' | 'fleeing' | 'knocked';
@@ -723,17 +722,17 @@ export class DhamraiRickshawEngine {
 
   constructor(
     container: HTMLElement,
-    initialSave: PlayerSaveState,
+    driverName: string,
     initialCustom: RickshawCustomState,
     onHud: (snap: RickshawHudSnapshot) => void,
-    onSave: (next: PlayerSaveState) => void,
+    onCustomSave: (next: RickshawCustomState) => void,
     networkMode: PlayNetworkMode = 'online',
   ) {
     this.container = container;
-    this.save = { ...initialSave };
+    this.driverName = driverName;
     this.custom = { ...initialCustom };
     this.onHud = onHud;
-    this.onSave = onSave;
+    this.onCustomSave = onCustomSave;
     this.networkMode = networkMode;
     void preloadCustomCarGlb();
     void preloadRedMotorcycleGlb();
@@ -932,7 +931,7 @@ export class DhamraiRickshawEngine {
       JSON.stringify({
         type: 'state',
         mode: 'rickshaw',
-        busName: this.save.customBusName || 'ধামরাই রিকশা',
+        busName: this.driverName || 'ধামরাই রিকশা',
         tier: this.custom.tier,
         x: this.pos.x,
         y: this.pos.y,
@@ -941,7 +940,7 @@ export class DhamraiRickshawEngine {
         speed: this.speed * 3.6,
         frameColor: this.custom.frameColor,
         hoodColor: this.custom.hoodColor,
-        earnings: Math.round(this.save.totalEarnings),
+        earnings: Math.round(this.custom.totalEarnings),
         trips: this.tripsCompleted,
       }),
     );
@@ -981,7 +980,7 @@ export class DhamraiRickshawEngine {
   }
 
   public applyCashUpdate(cash: number): void {
-    this.save = { ...this.save, cash };
+    this.custom = { ...this.custom, cash: Math.max(0, Math.round(cash)) };
   }
 
   private onResize = (): void => {
@@ -4688,9 +4687,9 @@ export class DhamraiRickshawEngine {
 
   private applyFine(amount: number, msg: string): void {
     const finalAmt = this.wrongWay ? Math.round(amount * 1.5) : amount;
-    const nextCash = Math.max(0, this.save.cash - finalAmt);
-    this.save = { ...this.save, cash: nextCash };
-    this.onSave(this.save);
+    const nextCash = Math.max(0, this.custom.cash - finalAmt);
+    this.custom = { ...this.custom, cash: nextCash };
+    this.onCustomSave(this.custom);
     this.redFlashTimer = 0.45;
     this.playCrashSound();
     const note = this.wrongWay ? `${msg} (উল্টো পথ: ১.৫× → ৳${finalAmt})` : msg;
@@ -4764,13 +4763,12 @@ export class DhamraiRickshawEngine {
     }
     persistDailyGoalState(this.dailyGoals);
     if (bonusTotal > 0) {
-      this.sessionEarnedCash += bonusTotal;
-      this.save = {
-        ...this.save,
-        cash: this.save.cash + bonusTotal,
-        totalEarnings: this.save.totalEarnings + bonusTotal,
+      this.custom = {
+        ...this.custom,
+        cash: this.custom.cash + bonusTotal,
+        totalEarnings: this.custom.totalEarnings + bonusTotal,
       };
-      this.onSave(this.save);
+      this.onCustomSave(this.custom);
       this.playCashChime();
       this.showToast(`দিনের লক্ষ্য সম্পন্ন! বোনাস +৳${bonusTotal}`, 4.6);
     }
@@ -4840,7 +4838,7 @@ export class DhamraiRickshawEngine {
   }
 
   private spawnKalaRaju(): void {
-    if (this.kalaRajuState || this.fleeingPassengerState || this.sessionEarnedCash < 200 || this.save.cash < 200) return;
+    if (this.kalaRajuState || this.fleeingPassengerState || this.custom.cash < 200) return;
     const rig = buildKalaRajuActor();
     const bike = buildKalaRajuMotorbike();
     const fx = Math.sin(this.heading);
@@ -5077,13 +5075,13 @@ export class DhamraiRickshawEngine {
       this.showToast('ব্যাটারি আগে থেকেই ১০০% পূর্ণ!', 2.2);
       return false;
     }
-    if (this.save.cash < 50) {
+    if (this.custom.cash < 50) {
       this.playCrashSound();
       this.showToast('টাকা কম! চার্জ দিতে ৳৫০ লাগবে।', 3.0);
       return false;
     }
-    this.save = { ...this.save, cash: this.save.cash - 50 };
-    this.onSave(this.save);
+    this.custom = { ...this.custom, cash: this.custom.cash - 50 };
+    this.onCustomSave(this.custom);
     this.activePoleCharge = true;
     const battSpec = getBatterySpec(this.custom.batteryType);
     this.playBellSound();
@@ -5834,7 +5832,7 @@ export class DhamraiRickshawEngine {
       }
     }
 
-    const canRajuAmbush = this.sessionEarnedCash >= 200 && this.save.cash >= 200;
+    const canRajuAmbush = this.custom.cash >= 200;
     if (this.activePoleCharge) {
       this.poleChargeDuration += dt;
       const poleTrigger = this.networkMode === 'offline' ? 4.5 : 1.8;
@@ -6121,14 +6119,12 @@ export class DhamraiRickshawEngine {
             this.transitions.push({ rig: walker, start: startPos.clone(), end: endPos, progress: -pIdx * 0.1 });
           }
 
-          this.sessionEarnedCash += earned;
-          this.save = {
-            ...this.save,
-            cash: this.save.cash + earned,
-            totalEarnings: this.save.totalEarnings + earned,
-            totalPassengers: this.save.totalPassengers + dropCount,
+          this.custom = {
+            ...this.custom,
+            cash: this.custom.cash + earned,
+            totalEarnings: this.custom.totalEarnings + earned,
           };
-          this.onSave(this.save);
+          this.onCustomSave(this.custom);
           this.recordGoalProgress('trips', 1);
           this.recordGoalProgress('earnings', earned);
           this.playCashChime();
@@ -6152,9 +6148,8 @@ export class DhamraiRickshawEngine {
       const triggerKnockdown = (msg: string) => {
         const back = kr.stolenAmount;
         if (back > 0) {
-          this.sessionEarnedCash += back;
-          this.save = { ...this.save, cash: this.save.cash + back };
-          this.onSave(this.save);
+          this.custom = { ...this.custom, cash: this.custom.cash + back };
+          this.onCustomSave(this.custom);
         }
         kr.stolenAmount = 0;
         kr.phase = 'knocked';
@@ -6263,14 +6258,13 @@ export class DhamraiRickshawEngine {
           reachArm.rotation.set(-0.95 - reachProg * 0.55, 0, -kr.slapSide * reachProg * 1.38);
 
           if (kr.phaseTimer >= 0.85) {
-            // SLAP! ("ঠাস!") — sound + screen shake + red flash + steal 25% of session earnings (৳40–৳140) + flee!
-            const rawSteal = Math.round(this.sessionEarnedCash * 0.25);
-            const stolen = Math.min(this.save.cash, this.sessionEarnedCash, Math.max(40, Math.min(140, rawSteal)));
+            // SLAP! ("ঠাস!") — sound + screen shake + red flash + steal 20% of rickshaw cash (৳40–৳140) + flee!
+            const rawSteal = Math.round(this.custom.cash * 0.2);
+            const stolen = Math.min(this.custom.cash, Math.max(40, Math.min(140, rawSteal)));
             kr.stolenAmount = stolen;
             if (stolen > 0) {
-              this.sessionEarnedCash = Math.max(0, this.sessionEarnedCash - stolen);
-              this.save = { ...this.save, cash: Math.max(0, this.save.cash - stolen) };
-              this.onSave(this.save);
+              this.custom = { ...this.custom, cash: Math.max(0, this.custom.cash - stolen) };
+              this.onCustomSave(this.custom);
             }
             this.slapBurstTimer = 0.95;
             this.bumpShakeTimer = 0.72;
@@ -6387,13 +6381,12 @@ export class DhamraiRickshawEngine {
         const fare = fp.fare;
         this.scene.remove(fp.rig.group);
         this.fleeingPassengerState = null;
-        this.sessionEarnedCash += fare;
-        this.save = {
-          ...this.save,
-          cash: this.save.cash + fare,
-          totalEarnings: this.save.totalEarnings + fare,
+        this.custom = {
+          ...this.custom,
+          cash: this.custom.cash + fare,
+          totalEarnings: this.custom.totalEarnings + fare,
         };
-        this.onSave(this.save);
+        this.onCustomSave(this.custom);
         this.recordGoalProgress('trips', 1);
         this.recordGoalProgress('earnings', fare);
         this.recordGoalProgress('action', 1);
@@ -6533,13 +6526,12 @@ export class DhamraiRickshawEngine {
         this.towingState = null;
 
         const towPay = this.networkMode === 'online' ? 130 : 100;
-        this.sessionEarnedCash += towPay;
-        this.save = {
-          ...this.save,
-          cash: this.save.cash + towPay,
-          totalEarnings: this.save.totalEarnings + towPay,
+        this.custom = {
+          ...this.custom,
+          cash: this.custom.cash + towPay,
+          totalEarnings: this.custom.totalEarnings + towPay,
         };
-        this.onSave(this.save);
+        this.onCustomSave(this.custom);
         this.recordGoalProgress('earnings', towPay);
         this.recordGoalProgress('action', 1);
         this.playCashChime();
@@ -6649,7 +6641,7 @@ export class DhamraiRickshawEngine {
     this.onHud({
       speedKmh: Math.round(Math.abs(this.speed * 3.6)),
       batteryPct: Math.round(this.batteryPct),
-      cash: Math.round(this.save.cash),
+      cash: Math.round(this.custom.cash),
       tripsCompleted: this.tripsCompleted,
       currentRoadName: this.getCurrentRoadName(),
       nearChargingName: nearCharging,

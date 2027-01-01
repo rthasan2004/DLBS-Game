@@ -4,6 +4,8 @@ export type RickshawHandleStyle = 'standard' | 'chrome_curve' | 'golden_bell' | 
 export type RickshawBatteryType = '4batt' | '5batt' | 'lithium';
 
 export interface RickshawCustomState {
+  cash: number;
+  totalEarnings: number;
   tier: 1 | 2 | 3 | 4;
   ownedTiers: number[];
   driverStyle: RickshawDriverStyle;
@@ -153,6 +155,8 @@ const STORAGE_KEY = 'dlbs_rickshaw_garage_v1';
 
 export function loadRickshawCustom(): RickshawCustomState {
   const fallback: RickshawCustomState = {
+    cash: 0,
+    totalEarnings: 0,
     tier: 1,
     ownedTiers: [1],
     driverStyle: 'classic_blue',
@@ -227,7 +231,13 @@ export function loadRickshawCustom(): RickshawCustomState {
       ? Array.from(new Set(['#e11d48', hoodColor, ...p.ownedHoodColors]))
       : Array.from(new Set(['#e11d48', hoodColor]));
 
+    const cash = typeof p.cash === 'number' && Number.isFinite(p.cash) ? Math.max(0, Math.round(p.cash)) : 0;
+    const totalEarnings =
+      typeof p.totalEarnings === 'number' && Number.isFinite(p.totalEarnings) ? Math.max(0, Math.round(p.totalEarnings)) : 0;
+
     return {
+      cash,
+      totalEarnings,
       tier,
       ownedTiers,
       driverStyle,

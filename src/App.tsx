@@ -137,12 +137,12 @@ export function App() {
     if (!el) return;
     const rick = new DhamraiRickshawEngine(
       el,
-      save,
+      save.customBusName || 'ধামরাই রিকশা',
       rickCustom,
       (snap) => setRickHud(snap),
-      (nextSave) => {
-        setSave(nextSave);
-        persistSaveState(nextSave);
+      (nextCustom) => {
+        setRickCustom(nextCustom);
+        persistRickshawCustom(nextCustom);
       },
       networkMode,
     );
@@ -386,21 +386,20 @@ export function App() {
       {/* Separate Interactive 3D Orbit Dhamrai Rickshaw Garage Modal (works from Menu & Rickshaw Mode) */}
       {showRickGarage && (mode === 'menu' || mode === 'rickshaw') && (
         <RickshawGarageModal
-          cash={rickHud?.cash ?? save.cash}
+          cash={rickHud?.cash ?? rickCustom.cash}
           batteryPct={rickHud?.batteryPct ?? 100}
           custom={rickCustom}
           onUpdateCustom={(nextCustom, spendCash, fullCharge) => {
-            setRickCustom(nextCustom);
-            persistRickshawCustom(nextCustom);
-            if (spendCash > 0) {
-              setSave((prev) => {
-                const updatedSave = { ...prev, cash: Math.max(0, prev.cash - spendCash) };
-                persistSaveState(updatedSave);
-                rickshawRef.current?.applyCashUpdate(updatedSave.cash);
-                return updatedSave;
-              });
-            }
-            rickshawRef.current?.applyCustomUpdate(nextCustom, fullCharge);
+            setRickCustom((prev) => {
+              const updatedCustom: RickshawCustomState = {
+                ...nextCustom,
+                cash: Math.max(0, prev.cash - spendCash),
+                totalEarnings: prev.totalEarnings,
+              };
+              persistRickshawCustom(updatedCustom);
+              rickshawRef.current?.applyCustomUpdate(updatedCustom, fullCharge);
+              return updatedCustom;
+            });
           }}
           onClose={() => setShowRickGarage(false)}
         />
