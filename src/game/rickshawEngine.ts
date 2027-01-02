@@ -77,6 +77,9 @@ export interface RickshawHudSnapshot {
   speedKmh: number;
   batteryPct: number;
   cash: number;
+  todayCash: number;
+  health: number;
+  wrecked: boolean;
   tripsCompleted: number;
   currentRoadName: string;
   nearChargingName: string | null;
@@ -213,6 +216,8 @@ interface VendorStallInstance {
   kind: VendorKind;
   seed: number;
   custCount: 1 | 2;
+  smashedTimer: number;
+  smashDir: number;
 }
 
 interface StaticHumanInstance {
@@ -224,6 +229,9 @@ interface StaticHumanInstance {
   shirtHex: number;
   lowerHex: number;
   skinHex: number;
+  fallenTimer: number;
+  fallDir: number;
+  hitCooldown: number;
 }
 
 interface CrossingPedActor {
@@ -568,6 +576,11 @@ export class DhamraiRickshawEngine {
   private nextVoiceRoundRobin = 0;
   private lowBatteryWarned = false;
   private rajuCooldown = 28;
+  private todayCash = 0;
+  private wreckedTimer = 0;
+  private shopCrashCooldown = 0;
+  private wreckSmokeGroup: THREE.Group | null = null;
+  private wreckSmokePuffs: THREE.Mesh[] = [];
   private slapBurstTimer = 0;
   private kalaRajuState: null | {
     phase: 'overtaking' | 'blocking' | 'slapping' | 'fleeing' | 'knocked';
@@ -799,6 +812,7 @@ export class DhamraiRickshawEngine {
     animateRickshawRig(this.rig, this.wheelAngle, this.crankPhase, 0);
     this.rig.group.position.copy(this.pos);
     this.rig.group.rotation.y = this.heading;
+    this.attachWreckFxToRig();
     this.scene.add(this.rig.group);
 
     this.initSubRoadStops();
@@ -969,13 +983,56 @@ export class DhamraiRickshawEngine {
       this.rig.group.rotation.y = this.heading;
       setRickshawPassengers(this.rig, this.activeMission?.count || 0);
       this.syncHeadlightsVisual();
+      this.attachWreckFxToRig();
       this.scene.add(this.rig.group);
     } else {
       applyRickshawPaint(this.rig, next.frameColor, next.hoodColor);
     }
+    if (next.health >= 95) {
+      this.wreckedTimer = 0;
+      this.rig.wheels.forEach((w) => {
+        w.rotation.z = 0;
+      });
+      if (this.rig.frontSteerGroup) this.rig.frontSteerGroup.rotation.z = 0;
+    }
     if (fullCharge) {
       this.batteryPct = 100;
       this.activePoleCharge = false;
+    }
+  }
+
+  private attachWreckFxToRig(): void {
+    if (!this.wreckSmokeGroup) {
+      const grp = new THREE.Group();
+      const mat = new THREE.MeshBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.72 });
+      const geo = new THREE.SphereGeometry(0.16, 7, 6);
+      this.wreckSmokePuffs = [];
+      for (let i = 0; i < 6; i++) {
+        const puff = new THREE.Mesh(geo, mat);
+        puff.position.set((i % 2 === 0 ? 1 : -1) * 0.14, 0.45 + i * 0.24, -0.35);
+        grp.add(puff);
+        this.wreckSmokePuffs.push(puff);
+      }
+      grp.visible = false;
+      this.wreckSmokeGroup = grp;
+    }
+    this.rig.group.add(this.wreckSmokeGroup);
+  }
+
+  private triggerRickshawWreck(reasonMsg: string, fineAmt = 120): void {
+    this.wreckedTimer = 9.0;
+    this.shopCrashCooldown = 3.2;
+    this.speed *= 0.24;
+    this.bumpShakeTimer = 0.85;
+    this.redFlashTimer = 0.6;
+    const nextHealth = Math.max(20, this.custom.health - 40);
+    this.custom = { ...this.custom, health: nextHealth };
+    this.onCustomSave(this.custom);
+    this.applyFine(fineAmt, reasonMsg);
+    this.pedHitCount += 2;
+    this.pedHitDecayTimer = 45;
+    if (this.pedHitCount >= 3 && this.crowdChasers.length === 0) {
+      this.spawnCrowdChase();
     }
   }
 
@@ -3942,7 +3999,7 @@ export class DhamraiRickshawEngine {
           const kind = vendorKinds[stallIdx % vendorKinds.length];
           const rotY = segAngle + (side === 1 ? -Math.PI / 2 : Math.PI / 2);
           const custCount: 1 | 2 = stallIdx % 2 === 0 ? 1 : 2;
-          this.vendorStalls.push({ x: vx, z: vz, yBase: baseLift, rotY, kind, seed: stallIdx, custCount });
+          this.vendorStalls.push({ x: vx, z: vz, yBase: baseLift, rotY, kind, seed: stallIdx, custCount, smashedTimer: 0, smashDir: 0 });
 
           const cosR = Math.cos(rotY);
           const sinR = Math.sin(rotY);
@@ -3956,6 +4013,9 @@ export class DhamraiRickshawEngine {
               shirtHex: shirtPalette[hSeed % shirtPalette.length],
               lowerHex: lowerPalette[(hSeed * 3) % lowerPalette.length],
               skinHex: skinPalette[(hSeed * 5) % skinPalette.length],
+              fallenTimer: 0,
+              fallDir: 0,
+              hitCooldown: 0,
             });
           };
           addLocalHuman(0, -0.78, 0, stallIdx + 13);
@@ -3968,7 +4028,7 @@ export class DhamraiRickshawEngine {
             );
           }
 
-          this.pointObstacles.push({ x: vx, z: vz, r: 0.95 });
+          // Do NOT block player rickshaw around roadside stalls/customers so player can drive through them (triggering fine & wreck!)
           placedStalls.push({ x: vx, z: vz });
           hubCounts.set(hub.id, currentCount + 1);
           stallIdx++;
@@ -4096,15 +4156,18 @@ export class DhamraiRickshawEngine {
 
       const cosR = Math.cos(s.rotY);
       const sinR = Math.sin(s.rotY);
-      const setLocal = (lx: number, ly: number, lz: number, rx = 0, ry = 0) => {
-        dummy.position.set(s.x + lx * cosR + lz * sinR, s.yBase + ly, s.z - lx * sinR + lz * cosR);
-        dummy.rotation.set(rx, s.rotY + ry, 0);
+      const isSmashed = s.smashedTimer > 0;
+      const tiltR = isSmashed ? 0.44 : 0;
+      const sinkY = isSmashed ? -0.18 : 0;
+      const setLocal = (lx: number, ly: number, lz: number, rx = 0, ry = 0, rz = 0) => {
+        dummy.position.set(s.x + lx * cosR + lz * sinR, s.yBase + ly + sinkY, s.z - lx * sinR + lz * cosR);
+        dummy.rotation.set(rx + tiltR * 0.5, s.rotY + ry, rz + tiltR);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
       };
 
       for (const wx of [-0.72, 0.72]) {
-        setLocal(wx, 0.3, 0);
+        setLocal(wx, 0.3, 0, 0, 0, isSmashed ? 0.65 : 0);
         vm.wheels.setMatrixAt(wIdx++, dummy.matrix);
       }
       setLocal(0, 0.42, 0);
@@ -4112,17 +4175,22 @@ export class DhamraiRickshawEngine {
       setLocal(0, 0.66, 0);
       vm.decks.setMatrixAt(n, dummy.matrix);
       for (const [px, pz] of [[-0.95, -0.5], [0.95, -0.5], [-0.95, 0.5], [0.95, 0.5]]) {
-        setLocal(px, 1.45, pz);
+        setLocal(px, 1.45, pz, isSmashed ? 0.35 : 0, 0, isSmashed ? -0.45 : 0);
         vm.poles.setMatrixAt(pIdx++, dummy.matrix);
       }
-      setLocal(0, 2.24, 0, 0.06);
+      setLocal(isSmashed ? 0.25 : 0, isSmashed ? 1.85 : 2.24, 0, isSmashed ? 0.4 : 0.06, 0, isSmashed ? 0.55 : 0);
       vm.canopies.setMatrixAt(n, dummy.matrix);
       tmpColor.setHex(canopyHex[s.kind]);
       vm.canopies.setColorAt(n, tmpColor);
 
       const gColors = goodsHex[s.kind];
       for (let gi = 0; gi < 3; gi++) {
-        setLocal(-0.62 + gi * 0.62, 0.88, 0.08);
+        setLocal(
+          -0.62 + gi * 0.62 + (isSmashed ? (gi - 1) * 0.55 : 0),
+          isSmashed ? 0.22 : 0.88,
+          isSmashed ? 0.65 + gi * 0.25 : 0.08,
+          isSmashed ? 0.8 : 0,
+        );
         vm.goods.setMatrixAt(gIdx, dummy.matrix);
         tmpColor.setHex(gColors[gi]);
         vm.goods.setColorAt(gIdx, tmpColor);
@@ -4130,13 +4198,13 @@ export class DhamraiRickshawEngine {
       }
 
       // Sign tag at front of canopy: double-sided FrontSide planes (180° back), thin frame!
-      setLocal(0, 2.08, 0.74);
+      setLocal(isSmashed ? 0.25 : 0, isSmashed ? 1.72 : 2.08, 0.74);
       vm.tagBacks.setMatrixAt(n, dummy.matrix);
       const tf = vm.tagFaces[s.kind];
       let tc = tCounts[s.kind];
-      setLocal(0, 2.08, 0.778, 0, 0);
+      setLocal(isSmashed ? 0.25 : 0, isSmashed ? 1.72 : 2.08, 0.778, 0, 0);
       tf.setMatrixAt(tc++, dummy.matrix);
-      setLocal(0, 2.08, 0.702, 0, Math.PI);
+      setLocal(isSmashed ? 0.25 : 0, isSmashed ? 1.72 : 2.08, 0.702, 0, Math.PI);
       tf.setMatrixAt(tc++, dummy.matrix);
       tCounts[s.kind] = tc;
 
@@ -4763,6 +4831,7 @@ export class DhamraiRickshawEngine {
     }
     persistDailyGoalState(this.dailyGoals);
     if (bonusTotal > 0) {
+      this.todayCash += bonusTotal;
       this.custom = {
         ...this.custom,
         cash: this.custom.cash + bonusTotal,
@@ -4838,7 +4907,7 @@ export class DhamraiRickshawEngine {
   }
 
   private spawnKalaRaju(): void {
-    if (this.kalaRajuState || this.fleeingPassengerState || this.custom.cash < 200) return;
+    if (this.kalaRajuState || this.fleeingPassengerState || this.todayCash < 200 || this.custom.cash < 40) return;
     const rig = buildKalaRajuActor();
     const bike = buildKalaRajuMotorbike();
     const fx = Math.sin(this.heading);
@@ -5673,13 +5742,78 @@ export class DhamraiRickshawEngine {
       }
     }
 
-    // Nearby stall vendors & customers rendered inside the exact same InstancedMesh batch!
+    // Nearby stall vendors & customers: drivable over (knocks them down, smashes stall, wrecks rickshaw & fines!)
+    let stallNeedsRefresh = false;
+    for (let sIdx = 0; sIdx < this.vendorStalls.length; sIdx++) {
+      const vs = this.vendorStalls[sIdx];
+      const wasSmashed = vs.smashedTimer > 0;
+      if (wasSmashed) {
+        vs.smashedTimer = Math.max(0, vs.smashedTimer - dt);
+        if (vs.smashedTimer === 0) stallNeedsRefresh = true;
+      }
+      if (!wasSmashed && absPlayerSpd > 0.75 && this.shopCrashCooldown <= 0) {
+        const sd = Math.hypot(vs.x - this.pos.x, vs.z - this.pos.z);
+        if (sd < 1.85) {
+          vs.smashedTimer = 9.0;
+          vs.smashDir = this.heading;
+          stallNeedsRefresh = true;
+          for (const vh2 of this.vendorHumans) {
+            if (Math.hypot(vh2.x - vs.x, vh2.z - vs.z) < 2.6) {
+              vh2.fallenTimer = 7.0;
+              vh2.hitCooldown = 5.5;
+              vh2.fallDir = Math.atan2(fx, fz);
+            }
+          }
+          this.triggerRickshawWreck('দোকান ও মানুষের উপর গাড়ি উঠেছে! গাড়ি চুরমার · জরিমানা ৳১২০', 120);
+        }
+      }
+    }
     for (let i = 0; i < this.vendorHumans.length; i++) {
       const vh = this.vendorHumans[i];
+      if (vh.fallenTimer > 0) vh.fallenTimer = Math.max(0, vh.fallenTimer - dt);
+      if (vh.hitCooldown > 0) vh.hitCooldown = Math.max(0, vh.hitCooldown - dt);
       const dx = vh.x - this.pos.x;
       const dz = vh.z - this.pos.z;
-      if (dx * dx + dz * dz >= hMaxDistSq) continue;
-      emitHuman(vh.x, vh.y, vh.z, vh.rotY, vh.scale, 0, vh.shirtHex, vh.lowerHex, vh.skinHex, false);
+      const dSq = dx * dx + dz * dz;
+      if (dSq >= hMaxDistSq) continue;
+      if (dSq < 1.38 * 1.38 && absPlayerSpd > 0.75 && vh.hitCooldown <= 0) {
+        vh.hitCooldown = 5.5;
+        vh.fallenTimer = 7.0;
+        vh.fallDir = Math.atan2(fx, fz);
+        for (const vh2 of this.vendorHumans) {
+          if (vh2 !== vh && Math.hypot(vh2.x - vh.x, vh2.z - vh.z) < 2.2) {
+            vh2.fallenTimer = 7.0;
+            vh2.hitCooldown = 5.5;
+            vh2.fallDir = Math.atan2(fx, fz);
+          }
+        }
+        for (const vs of this.vendorStalls) {
+          if (Math.hypot(vs.x - vh.x, vs.z - vh.z) < 2.6 && vs.smashedTimer <= 0) {
+            vs.smashedTimer = 9.0;
+            vs.smashDir = this.heading;
+            stallNeedsRefresh = true;
+          }
+        }
+        if (this.shopCrashCooldown <= 0) {
+          this.triggerRickshawWreck('দোকানের মানুষের উপর গাড়ি উঠেছে! গাড়ি চুরমার · জরিমানা ৳১২০', 120);
+        }
+      }
+      const fallen = vh.fallenTimer > 0;
+      emitHuman(
+        vh.x,
+        fallen ? vh.y + 0.14 : vh.y,
+        vh.z,
+        fallen ? vh.fallDir : vh.rotY,
+        vh.scale,
+        0,
+        vh.shirtHex,
+        vh.lowerHex,
+        vh.skinHex,
+        fallen,
+      );
+    }
+    if (stallNeedsRefresh) {
+      this.updateInstancedVendors(true);
     }
 
     if (hm) {
@@ -5754,6 +5888,8 @@ export class DhamraiRickshawEngine {
     if (this.slapBurstTimer > 0) this.slapBurstTimer = Math.max(0, this.slapBurstTimer - dt);
     if (this.bumpShakeTimer > 0) this.bumpShakeTimer = Math.max(0, this.bumpShakeTimer - dt);
     if (this.bumpCooldown > 0) this.bumpCooldown = Math.max(0, this.bumpCooldown - dt);
+    if (this.wreckedTimer > 0) this.wreckedTimer = Math.max(0, this.wreckedTimer - dt);
+    if (this.shopCrashCooldown > 0) this.shopCrashCooldown = Math.max(0, this.shopCrashCooldown - dt);
     if (this.pedHitDecayTimer > 0) {
       this.pedHitDecayTimer = Math.max(0, this.pedHitDecayTimer - dt);
       if (this.pedHitDecayTimer === 0 && this.crowdChasers.length === 0) this.pedHitCount = 0;
@@ -5802,7 +5938,8 @@ export class DhamraiRickshawEngine {
     const battSpec = getBatterySpec(this.custom.batteryType);
     const hasCharge = this.batteryPct > 0.5;
     const boostActive = Boolean(this.inputs.boost && hasCharge && !this.stuckInPothole);
-    const maxSpeed = hasCharge ? (tierSpec.maxSpeedKmh / 3.6) * (boostActive ? 1.48 : 1.0) : 2.6;
+    const wreckSpeedMult = this.wreckedTimer > 0 ? 0.58 : this.custom.health <= 45 ? 0.8 : 1.0;
+    const maxSpeed = (hasCharge ? (tierSpec.maxSpeedKmh / 3.6) * (boostActive ? 1.48 : 1.0) : 2.6) * wreckSpeedMult;
     const accelRate = hasCharge ? (14.5 + this.custom.tier * 3.5) * (boostActive ? 1.55 : 1.0) * (isRain ? 0.92 : 1.0) : 5.5;
     const offlineBatterySaver = this.networkMode === 'offline' ? 0.75 : 1.0;
     const drainRate = (0.48 / (tierSpec.batteryFactor * battSpec.batteryFactor)) * (boostActive ? 3.8 : 1.0) * offlineBatterySaver;
@@ -5832,7 +5969,7 @@ export class DhamraiRickshawEngine {
       }
     }
 
-    const canRajuAmbush = this.custom.cash >= 200;
+    const canRajuAmbush = this.todayCash >= 200 && this.custom.cash >= 40;
     if (this.activePoleCharge) {
       this.poleChargeDuration += dt;
       const poleTrigger = this.networkMode === 'offline' ? 4.5 : 1.8;
@@ -5867,16 +6004,35 @@ export class DhamraiRickshawEngine {
     const prevZ = this.pos.z;
     const prevHeading = this.heading;
 
-    const steerBlend = 1 - Math.exp(-(isRain ? 5.2 : 9.5) * dt);
+    const steerBlend =
+      this.inputs.steer === 0 ? 1 - Math.exp(-28 * dt) : 1 - Math.exp(-(isRain ? 6.5 : 10.5) * dt);
     this.steer += (this.inputs.steer - this.steer) * steerBlend;
+    if (this.inputs.steer === 0 && Math.abs(this.steer) < 0.025) this.steer = 0;
+
     const turnDir = this.speed >= -0.05 ? 1 : -1;
     const absSpdBeforeMove = Math.abs(this.speed);
     const lowFactor = Math.min(1, absSpdBeforeMove / 2.2);
     const highStability = 1 / (1 + absSpdBeforeMove * (isRain ? 0.04 : 0.025));
-    const wetSlipBoost = isRain && absSpdBeforeMove > 5.5 ? Math.sin(this.elapsed * 3.8) * 0.045 * Math.abs(this.steer) : 0;
-    const nextHeading = this.stuckInPothole
+    const wetSlipBoost =
+      isRain && this.inputs.steer !== 0 && absSpdBeforeMove > 5.5
+        ? Math.sin(this.elapsed * 3.8) * 0.045 * Math.abs(this.steer)
+        : 0;
+    let nextHeading = this.stuckInPothole
       ? this.heading
       : this.heading - (this.steer + wetSlipBoost) * 2.35 * lowFactor * highStability * turnDir * dt;
+
+    // Gentle straight-road lane-keeping assist: prevents drifting off straight/slightly-angled roads when NOT steering,
+    // while keeping Left/Right buttons strictly required for corners, turns & lane changes!
+    if (!this.stuckInPothole && this.inputs.steer === 0 && this.speed > 1.2) {
+      const snap = this.findClosestGraphEdge(prevX, prevZ, nextHeading);
+      if (snap && snap.dist <= snap.edge.width * 0.5 + 3.2 && !this.isInsideJunction(prevX, prevZ, snap.edge.width * 0.72)) {
+        const roadHeading = Math.atan2(snap.edge.ux * snap.dir, snap.edge.uz * snap.dir);
+        const diff = Math.atan2(Math.sin(roadHeading - nextHeading), Math.cos(roadHeading - nextHeading));
+        if (Math.abs(diff) < 0.34) {
+          nextHeading += diff * (1 - Math.exp(-5.0 * dt));
+        }
+      }
+    }
 
     const moveFx = Math.sin(nextHeading);
     const moveFz = Math.cos(nextHeading);
@@ -5959,13 +6115,49 @@ export class DhamraiRickshawEngine {
     const targetSurfaceY = this.getSurfaceLiftAt(this.pos.x, this.pos.z);
     this.pos.y += (targetSurfaceY - this.pos.y) * (1 - Math.exp(-14 * dt));
 
-    this.rig.group.position.set(this.pos.x, this.pos.y + 0.08 + bob + bumpLift + Math.max(0, joltY), this.pos.z);
+    // Wrecked / smashed visual deformation (tilted frame, slumped suspension, wobbly camber wheels & dark crash smoke!)
+    const isHeavilyWrecked = this.wreckedTimer > 0 || this.custom.health <= 45;
+    const wreckIntensity = this.wreckedTimer > 0 ? 1.0 : this.custom.health <= 45 ? 0.55 : 0;
+    const wreckDrop = wreckIntensity * 0.09;
+    const wreckRoll = wreckIntensity * (0.21 + Math.sin(this.elapsed * 9.5) * 0.03 * (absSpd > 0.5 ? 1 : 0));
+    const wreckPitch = wreckIntensity * 0.13;
+
+    this.rig.group.position.set(this.pos.x, this.pos.y + 0.08 + bob + bumpLift + Math.max(0, joltY) - wreckDrop, this.pos.z);
     this.rig.group.rotation.y = this.heading;
-    this.rig.group.rotation.x = joltPitch;
-    this.rig.group.rotation.z = this.bankAngle;
+    this.rig.group.rotation.x = joltPitch + wreckPitch;
+    this.rig.group.rotation.z = this.bankAngle + wreckRoll;
     this.wheelAngle += (this.speed * dt) / 0.44;
     this.crankPhase += (this.speed * dt) / 0.24;
-    animateRickshawRig(this.rig, this.wheelAngle, this.crankPhase, -this.steer * 0.42);
+    animateRickshawRig(this.rig, this.wheelAngle, this.crankPhase, -this.steer * 0.42 + wreckIntensity * 0.26);
+
+    if (isHeavilyWrecked) {
+      this.rig.wheels.forEach((w, wIdx) => {
+        w.rotation.z = (wIdx % 2 === 0 ? 0.28 : -0.26) * wreckIntensity + Math.sin(this.wheelAngle * 1.4 + wIdx) * 0.12 * wreckIntensity;
+      });
+      if (this.rig.frontSteerGroup) {
+        this.rig.frontSteerGroup.rotation.z = 0.24 * wreckIntensity;
+      }
+      if (this.wreckSmokeGroup) {
+        this.wreckSmokeGroup.visible = true;
+        this.wreckSmokePuffs.forEach((puff, pIdx) => {
+          const cycle = (this.elapsed * 1.45 + pIdx * 0.18) % 1;
+          puff.position.set(
+            Math.sin(this.elapsed * 3.1 + pIdx) * 0.22 + (pIdx % 2 === 0 ? 0.08 : -0.08),
+            0.42 + cycle * 1.45,
+            -0.38 - cycle * 0.45,
+          );
+          puff.scale.setScalar(0.65 + cycle * 1.35);
+        });
+      }
+    } else {
+      this.rig.wheels.forEach((w) => {
+        if (w.rotation.z !== 0) w.rotation.z = 0;
+      });
+      if (this.rig.frontSteerGroup && this.rig.frontSteerGroup.rotation.z !== 0) {
+        this.rig.frontSteerGroup.rotation.z = 0;
+      }
+      if (this.wreckSmokeGroup) this.wreckSmokeGroup.visible = false;
+    }
 
     this.updateStreetLife(dt);
     this.updateRain(dt);
@@ -6119,6 +6311,7 @@ export class DhamraiRickshawEngine {
             this.transitions.push({ rig: walker, start: startPos.clone(), end: endPos, progress: -pIdx * 0.1 });
           }
 
+          this.todayCash += earned;
           this.custom = {
             ...this.custom,
             cash: this.custom.cash + earned,
@@ -6148,6 +6341,7 @@ export class DhamraiRickshawEngine {
       const triggerKnockdown = (msg: string) => {
         const back = kr.stolenAmount;
         if (back > 0) {
+          this.todayCash += back;
           this.custom = { ...this.custom, cash: this.custom.cash + back };
           this.onCustomSave(this.custom);
         }
@@ -6258,11 +6452,12 @@ export class DhamraiRickshawEngine {
           reachArm.rotation.set(-0.95 - reachProg * 0.55, 0, -kr.slapSide * reachProg * 1.38);
 
           if (kr.phaseTimer >= 0.85) {
-            // SLAP! ("ঠাস!") — sound + screen shake + red flash + steal 20% of rickshaw cash (৳40–৳140) + flee!
-            const rawSteal = Math.round(this.custom.cash * 0.2);
-            const stolen = Math.min(this.custom.cash, Math.max(40, Math.min(140, rawSteal)));
+            // SLAP! ("ঠাস!") — sound + screen shake + red flash + steal 20% of today's earnings (৳40–৳140) + flee!
+            const rawSteal = Math.round(this.todayCash * 0.2);
+            const stolen = Math.min(this.todayCash, this.custom.cash, Math.max(40, Math.min(140, rawSteal)));
             kr.stolenAmount = stolen;
             if (stolen > 0) {
+              this.todayCash = Math.max(0, this.todayCash - stolen);
               this.custom = { ...this.custom, cash: Math.max(0, this.custom.cash - stolen) };
               this.onCustomSave(this.custom);
             }
@@ -6381,6 +6576,7 @@ export class DhamraiRickshawEngine {
         const fare = fp.fare;
         this.scene.remove(fp.rig.group);
         this.fleeingPassengerState = null;
+        this.todayCash += fare;
         this.custom = {
           ...this.custom,
           cash: this.custom.cash + fare,
@@ -6526,6 +6722,7 @@ export class DhamraiRickshawEngine {
         this.towingState = null;
 
         const towPay = this.networkMode === 'online' ? 130 : 100;
+        this.todayCash += towPay;
         this.custom = {
           ...this.custom,
           cash: this.custom.cash + towPay,
@@ -6642,6 +6839,9 @@ export class DhamraiRickshawEngine {
       speedKmh: Math.round(Math.abs(this.speed * 3.6)),
       batteryPct: Math.round(this.batteryPct),
       cash: Math.round(this.custom.cash),
+      todayCash: Math.round(this.todayCash),
+      health: Math.round(this.custom.health),
+      wrecked: this.wreckedTimer > 0 || this.custom.health <= 45,
       tripsCompleted: this.tripsCompleted,
       currentRoadName: this.getCurrentRoadName(),
       nearChargingName: nearCharging,

@@ -417,6 +417,13 @@ export const RickshawHUD: React.FC<RickshawHUDProps> = ({
           </div>
         )}
 
+        {hud.wrecked && (
+          <div className="px-4 py-1.5 rounded-xl bg-red-950/95 border border-red-400 text-red-100 font-black text-xs sm:text-sm shadow-2xl flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+            <span>গাড়ি ভেঙে চুরমার! (বডি {hud.health}% · গ্যারেজে মেরামত করুন)</span>
+          </div>
+        )}
+
         {hud.wrongWay && (
           <div className="px-3.5 py-1.5 rounded-xl bg-red-800/95 border border-amber-300 text-amber-100 font-black text-xs sm:text-sm shadow-xl flex items-center gap-1.5">
             <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
@@ -480,9 +487,23 @@ export const RickshawHUD: React.FC<RickshawHUDProps> = ({
               <Trophy className="w-3.5 h-3.5" />
               <span className="tabular-nums">লক্ষ্য {goalsDoneCount}/3</span>
             </button>
-            <div className="px-2.5 py-1.5 rounded-lg bg-[#0b1215]/90 border border-[#dce84f]/40 text-[#dce84f] font-black text-xs sm:text-sm font-mono-tabular">
-              ৳{hud.cash.toLocaleString()}
+            <div className="px-2 py-1.5 rounded-lg bg-[#0b1215]/90 border border-[#dce84f]/45 text-[#dce84f] font-black text-[11px] sm:text-xs font-mono-tabular">
+              মূল আয় ৳{hud.cash.toLocaleString()}
             </div>
+            <div className="px-2 py-1.5 rounded-lg bg-[#0b1215]/90 border border-cyan-400/50 text-cyan-300 font-black text-[11px] sm:text-xs font-mono-tabular">
+              আজকের আয় ৳{hud.todayCash.toLocaleString()}
+            </div>
+            {hud.health < 100 && (
+              <div
+                className={`px-2 py-1.5 rounded-lg border text-[11px] sm:text-xs font-black font-mono-tabular ${
+                  hud.wrecked
+                    ? 'bg-red-950/90 border-red-400/70 text-red-200'
+                    : 'bg-[#0b1215]/90 border-amber-400/50 text-amber-300'
+                }`}
+              >
+                বডি {hud.health}%
+              </div>
+            )}
             <div className="px-2.5 py-1.5 rounded-lg bg-[#0b1215]/90 border border-white/15 text-white text-xs font-bold flex items-center gap-1.5">
               <BatteryCharging className={`w-3.5 h-3.5 ${hud.charging ? 'text-cyan-300' : 'text-emerald-400'}`} />
               <span className="font-mono-tabular">
